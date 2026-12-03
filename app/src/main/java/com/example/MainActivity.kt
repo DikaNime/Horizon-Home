@@ -18,9 +18,9 @@ import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
 
-    private var lastAnalogAxisX = 0
-    private var lastAnalogAxisY = 0
-    private var lastAnalogRepeatAt = 0L
+    private var activeMotionKey: Int? = null
+    private var lastRepeatAt = 0L
+    private var lastHardwareDpadAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,58 +36,90 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Track physical DPAD key events so Hat axis doesn't double-fire on controllers that emit both
+        val isSynthetic = event.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0
+        if (!isSynthetic && isDpadKey(event.keyCode)) {
+            lastHardwareDpadAt = SystemClock.uptimeMillis()
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         val isController = (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
             (ev.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
 
         if (isController && ev.action == MotionEvent.ACTION_MOVE) {
-            val rawX = ev.getAxisValue(MotionEvent.AXIS_X)
-            val rawY = ev.getAxisValue(MotionEvent.AXIS_Y)
+            val now = SystemClock.uptimeMillis()
+            val hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            val stickX = ev.getAxisValue(MotionEvent.AXIS_X)
+            val stickY = ev.getAxisValue(MotionEvent.AXIS_Y)
 
-            val dirX = when {
-                rawX >= 0.6f -> 1
-                rawX <= -0.6f -> -1
-                abs(rawX) < 0.3f -> 0
-                else -> lastAnalogAxisX
+            // Prefer D-Pad Hat if actively pressed, otherwise Left Analog Stick
+            val hasHat = abs(hatX) >= 0.55f || abs(hatY) >= 0.55f
+            val x = if (hasHat) hatX else stickX
+            val y = if (hasHat) hatY else stickY
+
+            // Ignore Hat motion briefly if controller already emitted a physical DPAD key event
+            if (hasHat && now - lastHardwareDpadAt < 65L) {
+                return true
             }
-            val dirY = when {
-                rawY >= 0.6f -> 1
-                rawY <= -0.6f -> -1
-                abs(rawY) < 0.3f -> 0
-                else -> lastAnalogAxisY
+
+            val nextKey = when {
+                abs(x) >= abs(y) && x >= 0.58f -> KeyEvent.KEYCODE_DPAD_RIGHT
+                abs(x) >= abs(y) && x <= -0.58f -> KeyEvent.KEYCODE_DPAD_LEFT
+                abs(y) > abs(x) && y >= 0.58f -> KeyEvent.KEYCODE_DPAD_DOWN
+                abs(y) > abs(x) && y <= -0.58f -> KeyEvent.KEYCODE_DPAD_UP
+                abs(x) < 0.25f && abs(y) < 0.25f -> null
+                else -> activeMotionKey
             }
 
-            if (dirX != 0 || dirY != 0) {
-                val now = SystemClock.uptimeMillis()
-                val directionChanged = dirX != lastAnalogAxisX || dirY != lastAnalogAxisY
-                if (directionChanged || now - lastAnalogRepeatAt >= 185L) {
-                    lastAnalogAxisX = dirX
-                    lastAnalogAxisY = dirY
-                    lastAnalogRepeatAt = now
-
-                    val keyCode = when {
-                        abs(rawX) >= abs(rawY) && dirX > 0 -> KeyEvent.KEYCODE_DPAD_RIGHT
-                        abs(rawX) >= abs(rawY) && dirX < 0 -> KeyEvent.KEYCODE_DPAD_LEFT
-                        dirY > 0 -> KeyEvent.KEYCODE_DPAD_DOWN
-                        else -> KeyEvent.KEYCODE_DPAD_UP
+            if (nextKey != null) {
+                val prevKey = activeMotionKey
+                if (prevKey != nextKey) {
+                    if (prevKey != null) {
+                        sendSyntheticKey(KeyEvent.ACTION_UP, prevKey, ev.deviceId, now)
                     }
-                    val downEvent = KeyEvent(
-                        now, now, KeyEvent.ACTION_DOWN, keyCode,
-                        0, 0, ev.deviceId, 0, 0, InputDevice.SOURCE_GAMEPAD
-                    )
-                    val upEvent = KeyEvent(
-                        now, now, KeyEvent.ACTION_UP, keyCode,
-                        0, 0, ev.deviceId, 0, 0, InputDevice.SOURCE_GAMEPAD
-                    )
-                    dispatchKeyEvent(downEvent)
-                    dispatchKeyEvent(upEvent)
+                    activeMotionKey = nextKey
+                    lastRepeatAt = now
+                    sendSyntheticKey(KeyEvent.ACTION_DOWN, nextKey, ev.deviceId, now)
+                } else if (now - lastRepeatAt >= 200L) {
+                    lastRepeatAt = now
+                    sendSyntheticKey(KeyEvent.ACTION_UP, nextKey, ev.deviceId, now)
+                    sendSyntheticKey(KeyEvent.ACTION_DOWN, nextKey, ev.deviceId, now)
                 }
                 return true
             } else {
-                lastAnalogAxisX = 0
-                lastAnalogAxisY = 0
+                val prevKey = activeMotionKey
+                if (prevKey != null) {
+                    activeMotionKey = null
+                    sendSyntheticKey(KeyEvent.ACTION_UP, prevKey, ev.deviceId, now)
+                }
             }
         }
         return super.dispatchGenericMotionEvent(ev)
     }
+
+    private fun sendSyntheticKey(action: Int, keyCode: Int, deviceId: Int, time: Long) {
+        val keyEvent = KeyEvent(
+            time,
+            time,
+            action,
+            keyCode,
+            0,
+            0,
+            deviceId,
+            0,
+            KeyEvent.FLAG_SOFT_KEYBOARD,
+            InputDevice.SOURCE_GAMEPAD
+        )
+        super.dispatchKeyEvent(keyEvent)
+    }
+
+    private fun isDpadKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+            keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+            keyCode == KeyEvent.KEYCODE_DPAD_DOWN
 }

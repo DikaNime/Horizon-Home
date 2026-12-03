@@ -9,7 +9,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,9 +43,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -73,6 +76,7 @@ fun ConsoleHeroStage(
     totalAppsCount: Int,
     telemetry: SystemTelemetry,
     isCompactHeight: Boolean,
+    heroFocusRequester: FocusRequester,
     getCachedIcon: (String) -> ImageBitmap? = { null },
     loadIcon: suspend (String) -> ImageBitmap?,
     onLaunchApp: (InstalledApp) -> Unit,
@@ -85,7 +89,7 @@ fun ConsoleHeroStage(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 20.dp)
     ) {
         val isWide = maxWidth >= 560.dp
 
@@ -94,6 +98,7 @@ fun ConsoleHeroStage(
                 activeMenuTitle = activeMenuTitle,
                 isCompactHeight = isCompactHeight,
                 telemetry = telemetry,
+                heroFocusRequester = heroFocusRequester,
                 onOpenAddToHome = onOpenAddToHome,
                 onOpenLibrary = onOpenLibrary,
                 onSetDefaultLauncher = onSetDefaultLauncher
@@ -102,32 +107,41 @@ fun ConsoleHeroStage(
             AnimatedContent(
                 targetState = focusedApp,
                 transitionSpec = {
-                    fadeIn(tween(durationMillis = 110)) togetherWith fadeOut(tween(durationMillis = 80))
+                    fadeIn(tween(durationMillis = 100)) togetherWith fadeOut(tween(durationMillis = 70))
                 },
                 label = "heroContentTransition"
             ) { app ->
                 if (isWide) {
+                    // Authentic PS5 landscape layout: Title + Play pill bottom-left, Showcase card bottom-right
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Bottom
                     ) {
                         HeroPrimaryPanel(
                             app = app,
                             isCompactHeight = isCompactHeight,
+                            showInlineIcon = false,
+                            heroFocusRequester = heroFocusRequester,
+                            telemetry = telemetry,
                             getCachedIcon = getCachedIcon,
                             loadIcon = loadIcon,
                             onLaunchApp = { onLaunchApp(app) },
                             onOpenOptions = { onOpenOptions(app) },
-                            modifier = Modifier.weight(1.35f)
-                        )
-                        HeroTelemetryCard(
-                            totalAppsCount = totalAppsCount,
-                            telemetry = telemetry,
-                            isCompactHeight = isCompactHeight,
                             onSetDefaultLauncher = onSetDefaultLauncher,
-                            onOpenAddToHome = onOpenAddToHome,
-                            modifier = Modifier.weight(0.85f)
+                            modifier = Modifier.weight(1.15f)
+                        )
+
+                        Spacer(modifier = Modifier.width(16.dp))
+
+                        HeroShowcaseTile(
+                            app = app,
+                            activeMenuTitle = activeMenuTitle,
+                            totalAppsCount = totalAppsCount,
+                            isCompactHeight = isCompactHeight,
+                            getCachedIcon = getCachedIcon,
+                            loadIcon = loadIcon,
+                            onLaunchApp = { onLaunchApp(app) }
                         )
                     }
                 } else {
@@ -138,14 +152,15 @@ fun ConsoleHeroStage(
                         HeroPrimaryPanel(
                             app = app,
                             isCompactHeight = isCompactHeight,
+                            showInlineIcon = true,
+                            heroFocusRequester = heroFocusRequester,
+                            telemetry = telemetry,
                             getCachedIcon = getCachedIcon,
                             loadIcon = loadIcon,
                             onLaunchApp = { onLaunchApp(app) },
-                            onOpenOptions = { onOpenOptions(app) }
+                            onOpenOptions = { onOpenOptions(app) },
+                            onSetDefaultLauncher = onSetDefaultLauncher
                         )
-                        if (!telemetry.isDefaultLauncher) {
-                            DefaultLauncherBanner(onClick = onSetDefaultLauncher)
-                        }
                     }
                 }
             }
@@ -157,14 +172,24 @@ fun ConsoleHeroStage(
 private fun HeroPrimaryPanel(
     app: InstalledApp,
     isCompactHeight: Boolean,
+    showInlineIcon: Boolean,
+    heroFocusRequester: FocusRequester,
+    telemetry: SystemTelemetry,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onLaunchApp: () -> Unit,
     onOpenOptions: () -> Unit,
+    onSetDefaultLauncher: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = Color(app.accentColorArgb.toInt())
-    val badgeSize = if (isCompactHeight) 52.dp else 64.dp
+    val accent = remember(app.accentColorArgb) { Color(app.accentColorArgb.toInt()) }
+    val badgeSize = if (isCompactHeight) 54.dp else 64.dp
+    val categoryName = when (app.category) {
+        AppCategory.GAME -> stringResource(R.string.category_game)
+        AppCategory.MEDIA -> stringResource(R.string.category_media)
+        AppCategory.UTILITY -> stringResource(R.string.category_utility)
+    }
+    val subtitleText = if (app.isPinned) "$categoryName • Disematkan di beranda" else "$categoryName • Siap dijalankan"
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -174,33 +199,33 @@ private fun HeroPrimaryPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(badgeSize)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.45f),
-                                ConsoleSurfaceElevated.copy(alpha = 0.90f)
+            if (showInlineIcon) {
+                Box(
+                    modifier = Modifier
+                        .size(badgeSize)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    accent.copy(alpha = 0.48f),
+                                    ConsoleSurfaceElevated.copy(alpha = 0.92f)
+                                )
                             )
                         )
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AppIconImage(
+                        packageName = app.packageName,
+                        contentDescription = app.label,
+                        getCachedIcon = getCachedIcon,
+                        loadIcon = loadIcon,
+                        iconSize = badgeSize * 0.74f
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                AppIconImage(
-                    packageName = app.packageName,
-                    contentDescription = app.label,
-                    getCachedIcon = getCachedIcon,
-                    loadIcon = loadIcon,
-                    iconSize = badgeSize * 0.74f
-                )
+                }
             }
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -237,31 +262,47 @@ private fun HeroPrimaryPanel(
 
                 Text(
                     text = app.label,
-                    style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                    style = if (isCompactHeight) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
                     color = ConsoleTextPrimary,
                     maxLines = if (isCompactHeight) 1 else 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ConsoleTextSecondary.copy(alpha = 0.85f),
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
+        // PS5 Play pill + Circle Options button
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val (playFocusSource, playFocused) = rememberConsoleFocusInteraction()
             Button(
                 onClick = onLaunchApp,
+                interactionSource = playFocusSource,
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ConsoleTextPrimary,
-                    contentColor = ConsoleObsidian
+                    containerColor = if (playFocused) Color.White else Color.White.copy(alpha = 0.24f),
+                    contentColor = if (playFocused) ConsoleObsidian else ConsoleTextPrimary
                 ),
                 contentPadding = PaddingValues(
-                    horizontal = if (isCompactHeight) 16.dp else 20.dp,
+                    horizontal = if (isCompactHeight) 22.dp else 28.dp,
                     vertical = 8.dp
                 ),
                 modifier = Modifier
                     .height(if (isCompactHeight) 38.dp else 42.dp)
+                    .focusRequester(heroFocusRequester)
+                    .then(
+                        if (playFocused) Modifier.border(2.dp, ConsoleIceCyan, RoundedCornerShape(50))
+                        else Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+                    )
                     .testTag("hero_launch_button")
             ) {
                 Icon(
@@ -280,14 +321,23 @@ private fun HeroPrimaryPanel(
                 )
             }
 
+            val (optFocusSource, optFocused) = rememberConsoleFocusInteraction()
             IconButton(
                 onClick = onOpenOptions,
+                interactionSource = optFocusSource,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .size(if (isCompactHeight) 38.dp else 42.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                    .background(
+                        if (optFocused) Color.White.copy(alpha = 0.30f)
+                        else Color.White.copy(alpha = 0.16f)
+                    )
+                    .border(
+                        width = if (optFocused) 2.dp else 1.dp,
+                        color = if (optFocused) Color.White else Color.White.copy(alpha = 0.25f),
+                        shape = CircleShape
+                    )
                     .testTag("hero_options_button")
             ) {
                 Icon(
@@ -295,6 +345,108 @@ private fun HeroPrimaryPanel(
                     contentDescription = stringResource(R.string.cd_app_options),
                     tint = ConsoleTextPrimary,
                     modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        if (!telemetry.isDefaultLauncher && !isCompactHeight) {
+            DefaultLauncherBanner(onClick = onSetDefaultLauncher)
+        }
+    }
+}
+
+/** Right-side PS5 Showcase Card (mirrors the right-hand cover card + dark info strip on PS5). */
+@Composable
+private fun HeroShowcaseTile(
+    app: InstalledApp,
+    activeMenuTitle: String,
+    totalAppsCount: Int,
+    isCompactHeight: Boolean,
+    getCachedIcon: (String) -> ImageBitmap?,
+    loadIcon: suspend (String) -> ImageBitmap?,
+    onLaunchApp: () -> Unit
+) {
+    val accent = remember(app.accentColorArgb) { Color(app.accentColorArgb.toInt()) }
+    val cardWidth = if (isCompactHeight) 186.dp else 216.dp
+    val artworkHeight = if (isCompactHeight) 82.dp else 102.dp
+    val iconSize = if (isCompactHeight) 54.dp else 64.dp
+
+    Column(
+        modifier = Modifier
+            .widthIn(max = cardWidth)
+            .clip(RoundedCornerShape(14.dp))
+            .background(ConsoleObsidian.copy(alpha = 0.84f))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onLaunchApp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(artworkHeight)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            accent.copy(alpha = 0.56f),
+                            ConsoleSurfaceElevated.copy(alpha = 0.94f)
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            AppIconImage(
+                packageName = app.packageName,
+                contentDescription = app.label,
+                getCachedIcon = getCachedIcon,
+                loadIcon = loadIcon,
+                iconSize = iconSize
+            )
+            Text(
+                text = activeMenuTitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = ConsoleTextPrimary,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(ConsoleObsidian.copy(alpha = 0.68f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ConsoleObsidian.copy(alpha = 0.92f))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "Kategori",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ConsoleTextSecondary
+                )
+                Text(
+                    text = when (app.category) {
+                        AppCategory.GAME -> "Game"
+                        AppCategory.MEDIA -> "Media"
+                        AppCategory.UTILITY -> "Utilitas"
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = ConsoleTextPrimary
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "Terpasang",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ConsoleTextSecondary
+                )
+                Text(
+                    text = "$totalAppsCount Apl",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = ConsoleTextPrimary
                 )
             }
         }
@@ -328,62 +480,6 @@ private fun CategoryBadge(category: AppCategory) {
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = tint
         )
-    }
-}
-
-@Composable
-private fun HeroTelemetryCard(
-    totalAppsCount: Int,
-    telemetry: SystemTelemetry,
-    isCompactHeight: Boolean,
-    onSetDefaultLauncher: () -> Unit,
-    onOpenAddToHome: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
-            .padding(if (isCompactHeight) 10.dp else 14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            text = telemetry.currentDateText.ifBlank { "Horizon Console" },
-            style = MaterialTheme.typography.titleMedium,
-            color = ConsoleTextPrimary
-        )
-        Text(
-            text = "$totalAppsCount aplikasi terpasang • Baterai ${telemetry.batteryPercent}%",
-            style = MaterialTheme.typography.bodyMedium,
-            color = ConsoleTextSecondary
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.10f))
-                .clickable(onClick = onOpenAddToHome)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = null,
-                tint = ConsoleIceCyan,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = stringResource(R.string.add_app_to_home),
-                style = MaterialTheme.typography.labelMedium,
-                color = ConsoleTextPrimary
-            )
-        }
-        if (!telemetry.isDefaultLauncher && !isCompactHeight) {
-            DefaultLauncherBanner(onClick = onSetDefaultLauncher)
-        }
     }
 }
 
@@ -436,6 +532,7 @@ private fun EmptyHeroCard(
     activeMenuTitle: String,
     isCompactHeight: Boolean,
     telemetry: SystemTelemetry,
+    heroFocusRequester: FocusRequester,
     onOpenAddToHome: () -> Unit,
     onOpenLibrary: () -> Unit,
     onSetDefaultLauncher: () -> Unit
@@ -443,9 +540,9 @@ private fun EmptyHeroCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(ConsoleObsidian.copy(alpha = 0.72f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
             .padding(if (isCompactHeight) 12.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 8.dp)
     ) {
@@ -469,12 +566,13 @@ private fun EmptyHeroCard(
                 onClick = onOpenAddToHome,
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ConsoleTextPrimary,
+                    containerColor = Color.White,
                     contentColor = ConsoleObsidian
                 ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 modifier = Modifier
                     .height(38.dp)
+                    .focusRequester(heroFocusRequester)
                     .testTag("empty_home_add_button")
             ) {
                 Icon(

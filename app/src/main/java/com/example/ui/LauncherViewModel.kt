@@ -12,9 +12,11 @@ import com.example.model.BackdropStyle
 import com.example.model.ConsoleMenu
 import com.example.model.InstalledApp
 import com.example.model.LauncherOverlay
+import com.example.model.LauncherSettings
 import com.example.model.LauncherUiState
 import com.example.model.LibraryFilter
 import com.example.model.OrientationMode
+import com.example.model.SystemTelemetry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,7 +24,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -43,25 +47,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _libraryFilter = MutableStateFlow(LibraryFilter.ALL)
     val libraryFilter: StateFlow<LibraryFilter> = _libraryFilter.asStateFlow()
 
-    private data class SelectionSnapshot(
-        val activeMenuId: String,
-        val focusedPkg: String?
+    private data class BaseCatalogSnapshot(
+        val menus: List<ConsoleMenu>,
+        val activeMenu: ConsoleMenu,
+        val allApps: List<InstalledApp>,
+        val shelfApps: List<InstalledApp>,
+        val telemetry: SystemTelemetry,
+        val settings: LauncherSettings
     )
 
-    private val selectionFlow = combine(_activeMenuId, _focusedPackage) { menuId, focused ->
-        SelectionSnapshot(menuId, focused)
-    }
-
-    val uiState: StateFlow<LauncherUiState> = combine(
+    // Heavy list mapping & sorting ONLY runs when apps, prefs, telemetry, or active menu changes — NOT on D-pad focus moves!
+    private val baseCatalogFlow = combine(
         repository.observeRawApps(),
-        repository.observeFocusedAccent(),
         repository.observeSystemTelemetry(),
         prefsStore.stateFlow,
-        selectionFlow
-    ) { rawApps, focusedAccentPair, telemetry, persisted, selection ->
+        _activeMenuId
+    ) { rawApps, telemetry, persisted, activeMenuId ->
         val homeMenu = ConsoleMenu(id = MENU_ID_HOME, title = "Home", isDefaultHome = true)
         val allMenus = listOf(homeMenu) + persisted.customMenus
-        val activeMenu = allMenus.firstOrNull { it.id == selection.activeMenuId } ?: homeMenu
+        val activeMenu = allMenus.firstOrNull { it.id == activeMenuId } ?: homeMenu
         val activeMenuPackages = persisted.menuPackages[activeMenu.id] ?: emptySet()
 
         val allApps = rawApps.map { raw ->
@@ -70,17 +74,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 raw.packageName in persisted.customMediaPackages -> AppCategory.MEDIA
                 else -> raw.defaultCategory
             }
-            val accent = if (focusedAccentPair != null && focusedAccentPair.first == raw.packageName) {
-                focusedAccentPair.second
-            } else {
-                repository.getCachedAccent(raw.packageName)
-            }
             InstalledApp(
                 packageName = raw.packageName,
                 activityName = raw.activityName,
                 label = raw.label,
                 category = category,
-                accentColorArgb = accent,
+                accentColorArgb = repository.getCachedAccent(raw.packageName),
                 isInActiveMenu = raw.packageName in activeMenuPackages,
                 isPinned = raw.packageName in persisted.pinnedPackages,
                 isHidden = raw.packageName in persisted.hiddenPackages,
@@ -98,32 +97,64 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     .thenBy { it.label.lowercase() }
             )
 
-        val focusedApp = shelfApps.firstOrNull { it.packageName == selection.focusedPkg }
-            ?: shelfApps.firstOrNull()
-
-        if (focusedApp != null && focusedAccentPair?.first != focusedApp.packageName) {
-            viewModelScope.launch {
-                repository.ensureFocusedAccent(focusedApp.packageName)
-            }
-        }
-
-        LauncherUiState.Ready(
+        BaseCatalogSnapshot(
             menus = allMenus,
             activeMenu = activeMenu,
             allApps = allApps,
             shelfApps = shelfApps,
-            focusedApp = focusedApp,
             telemetry = telemetry,
             settings = persisted.settings
-        ) as LauncherUiState
-    }.flowOn(Dispatchers.Default)
-        .catch { throwable ->
-            emit(LauncherUiState.Error(throwable.localizedMessage ?: "Gagal memuat aplikasi"))
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = LauncherUiState.Loading
         )
+    }.flowOn(Dispatchers.Default)
+
+    // Fast O(1) focus & accent merge without re-sorting 200+ apps on every D-pad tick
+    val uiState: StateFlow<LauncherUiState> = combine(
+        baseCatalogFlow,
+        _focusedPackage,
+        repository.observeFocusedAccent()
+    ) { base, focusedPkg, focusedAccentPair ->
+        val rawFocused = base.shelfApps.firstOrNull { it.packageName == focusedPkg }
+            ?: base.shelfApps.firstOrNull()
+
+        val resolvedFocused = if (
+            rawFocused != null &&
+            focusedAccentPair != null &&
+            focusedAccentPair.first == rawFocused.packageName
+        ) {
+            rawFocused.copy(accentColorArgb = focusedAccentPair.second)
+        } else {
+            rawFocused
+        }
+
+        LauncherUiState.Ready(
+            menus = base.menus,
+            activeMenu = base.activeMenu,
+            allApps = base.allApps,
+            shelfApps = base.shelfApps,
+            focusedApp = resolvedFocused,
+            telemetry = base.telemetry,
+            settings = base.settings
+        ) as LauncherUiState
+    }.catch { throwable ->
+        emit(LauncherUiState.Error(throwable.localizedMessage ?: "Gagal memuat aplikasi"))
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = LauncherUiState.Loading
+    )
+
+    init {
+        viewModelScope.launch {
+            uiState
+                .map { (it as? LauncherUiState.Ready)?.focusedApp?.packageName }
+                .distinctUntilChanged()
+                .collect { pkg ->
+                    if (pkg != null) {
+                        repository.ensureFocusedAccent(pkg)
+                    }
+                }
+        }
+    }
 
     fun getCachedIcon(packageName: String): ImageBitmap? = repository.getCachedIcon(packageName)
 

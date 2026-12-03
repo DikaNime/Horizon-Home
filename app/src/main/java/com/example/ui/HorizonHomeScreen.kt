@@ -53,6 +53,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +69,7 @@ import com.example.ui.components.ConsoleBackdrop
 import com.example.ui.components.ConsoleCardRail
 import com.example.ui.components.ConsoleHeroStage
 import com.example.ui.components.ConsoleTopBar
+import com.example.ui.components.HomeFocusZone
 import com.example.ui.components.ShelfActionTile
 import com.example.ui.components.rememberIsControllerConnected
 import com.example.ui.overlays.AddManualMenuDialog
@@ -102,8 +104,11 @@ fun HorizonHomeScreen(
     var editingMenu by remember { mutableStateOf<ConsoleMenu?>(null) }
     var holdProgress by remember { mutableFloatStateOf(0f) }
     var focusedActionTile by remember { mutableStateOf<ShelfActionTile?>(null) }
+    var homeFocusZone by remember { mutableStateOf(HomeFocusZone.SHELF) }
 
-    val shelfFocusRequester = remember { FocusRequester() }
+    val firstTabFocusRequester = remember { FocusRequester() }
+    val heroFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val isControllerConnected = rememberIsControllerConnected()
 
     val context = LocalContext.current
@@ -124,16 +129,16 @@ fun HorizonHomeScreen(
         }
     }
 
-    // Return controller focus to app rail when overlays/dialogs close or screen is ready
+    // Reset focus cleanly to the PS5 Shelf when overlays or dialogs close
     val readyState = uiState as? LauncherUiState.Ready
-    LaunchedEffect(readyState != null, activeOverlay, showAddMenuDialog, editingMenu) {
-        if (readyState != null && activeOverlay is LauncherOverlay.None && !showAddMenuDialog && editingMenu == null) {
-            delay(40L)
-            runCatching { shelfFocusRequester.requestFocus() }
+    LaunchedEffect(activeOverlay, showAddMenuDialog, editingMenu) {
+        if (activeOverlay is LauncherOverlay.None && !showAddMenuDialog && editingMenu == null) {
+            homeFocusZone = HomeFocusZone.SHELF
+            focusManager.clearFocus(force = true)
         }
     }
 
-    // Keep trailing action tile coherent when shelf apps change
+    // Keep trailing action tile coherent when menu or shelf count changes
     LaunchedEffect(readyState?.activeMenu?.id, readyState?.shelfApps?.size) {
         if (readyState != null && readyState.shelfApps.isEmpty()) {
             focusedActionTile = ShelfActionTile.ADD_APP
@@ -144,7 +149,9 @@ fun HorizonHomeScreen(
 
     // As a real Android home launcher, Back on the root home screen stays on Home
     BackHandler(enabled = activeOverlay is LauncherOverlay.None && !showAddMenuDialog && editingMenu == null) {
+        homeFocusZone = HomeFocusZone.SHELF
         focusedActionTile = null
+        focusManager.clearFocus(force = true)
         viewModel.resetFocusToHome()
     }
 
@@ -174,16 +181,22 @@ fun HorizonHomeScreen(
                 }
 
                 val currentReady = uiState as? LauncherUiState.Ready ?: return@onPreviewKeyEvent false
+
+                // Global gamepad shortcuts on root Home dashboard
                 when (keyEvent.key) {
                     Key.ButtonL1, Key.PageUp -> {
+                        homeFocusZone = HomeFocusZone.SHELF
                         focusedActionTile = null
+                        focusManager.clearFocus(force = true)
                         viewModel.selectPreviousMenu()
-                        true
+                        return@onPreviewKeyEvent true
                     }
                     Key.ButtonR1, Key.PageDown -> {
+                        homeFocusZone = HomeFocusZone.SHELF
                         focusedActionTile = null
+                        focusManager.clearFocus(force = true)
                         viewModel.selectNextMenu()
-                        true
+                        return@onPreviewKeyEvent true
                     }
                     Key.ButtonX -> {
                         val app = currentReady.focusedApp
@@ -192,27 +205,107 @@ fun HorizonHomeScreen(
                         } else {
                             viewModel.openOverlay(LauncherOverlay.AddToMenu)
                         }
-                        true
+                        return@onPreviewKeyEvent true
                     }
                     Key.ButtonY -> {
                         viewModel.openOverlay(LauncherOverlay.Library)
-                        true
+                        return@onPreviewKeyEvent true
                     }
                     Key.ButtonStart, Key.Menu -> {
                         viewModel.openOverlay(LauncherOverlay.Settings)
-                        true
+                        return@onPreviewKeyEvent true
                     }
                     Key.ButtonSelect -> {
                         viewModel.openOverlay(LauncherOverlay.ControlCenter)
-                        true
+                        return@onPreviewKeyEvent true
                     }
                     Key.ButtonB -> {
+                        homeFocusZone = HomeFocusZone.SHELF
                         focusedActionTile = if (currentReady.shelfApps.isEmpty()) ShelfActionTile.ADD_APP else null
+                        focusManager.clearFocus(force = true)
                         viewModel.focusFirstApp()
-                        runCatching { shelfFocusRequester.requestFocus() }
-                        true
+                        return@onPreviewKeyEvent true
                     }
-                    else -> false
+                    else -> Unit
+                }
+
+                // Deterministic zone navigation (never breaks in Android Touch Mode)
+                when (homeFocusZone) {
+                    HomeFocusZone.SHELF -> {
+                        when (keyEvent.key) {
+                            Key.DirectionLeft -> {
+                                when (focusedActionTile) {
+                                    ShelfActionTile.LIBRARY -> focusedActionTile = ShelfActionTile.ADD_APP
+                                    ShelfActionTile.ADD_APP -> {
+                                        if (currentReady.shelfApps.isNotEmpty()) {
+                                            focusedActionTile = null
+                                            viewModel.focusLastApp()
+                                        }
+                                    }
+                                    null -> viewModel.focusPreviousApp()
+                                }
+                                true
+                            }
+                            Key.DirectionRight -> {
+                                when (focusedActionTile) {
+                                    null -> {
+                                        if (!viewModel.focusNextApp()) {
+                                            focusedActionTile = ShelfActionTile.ADD_APP
+                                        }
+                                    }
+                                    ShelfActionTile.ADD_APP -> focusedActionTile = ShelfActionTile.LIBRARY
+                                    ShelfActionTile.LIBRARY -> Unit
+                                }
+                                true
+                            }
+                            Key.ButtonA, Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
+                                when (focusedActionTile) {
+                                    ShelfActionTile.ADD_APP -> viewModel.openOverlay(LauncherOverlay.AddToMenu)
+                                    ShelfActionTile.LIBRARY -> viewModel.openOverlay(LauncherOverlay.Library)
+                                    null -> {
+                                        val app = currentReady.focusedApp
+                                        if (app != null) {
+                                            viewModel.launchApp(app)
+                                        } else {
+                                            viewModel.openOverlay(LauncherOverlay.AddToMenu)
+                                        }
+                                    }
+                                }
+                                true
+                            }
+                            Key.DirectionUp -> {
+                                homeFocusZone = HomeFocusZone.TOP_BAR
+                                runCatching { firstTabFocusRequester.requestFocus() }
+                                true
+                            }
+                            Key.DirectionDown -> {
+                                homeFocusZone = HomeFocusZone.HERO
+                                runCatching { heroFocusRequester.requestFocus() }
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+
+                    HomeFocusZone.TOP_BAR -> {
+                        if (keyEvent.key == Key.DirectionDown) {
+                            homeFocusZone = HomeFocusZone.SHELF
+                            focusManager.clearFocus(force = true)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+
+                    HomeFocusZone.HERO -> {
+                        if (keyEvent.key == Key.DirectionUp) {
+                            homeFocusZone = HomeFocusZone.SHELF
+                            focusManager.clearFocus(force = true)
+                            true
+                        } else {
+                            false
+                        }
+                    }
                 }
             }
     ) {
@@ -272,6 +365,7 @@ fun HorizonHomeScreen(
                             val touchSlop = viewConfiguration.touchSlop
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = true)
+                                homeFocusZone = HomeFocusZone.SHELF
                                 val startPos = down.position
                                 var active = true
                                 val holdJob = coroutineScope.launch {
@@ -315,7 +409,7 @@ fun HorizonHomeScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .navigationBarsPadding()
-                            .padding(bottom = if (isCompactHeight) 8.dp else 14.dp),
+                            .padding(bottom = if (isCompactHeight) 10.dp else 16.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -324,7 +418,9 @@ fun HorizonHomeScreen(
                                 activeMenu = state.activeMenu,
                                 telemetry = state.telemetry,
                                 isCompactHeight = isCompactHeight,
+                                firstTabFocusRequester = firstTabFocusRequester,
                                 onSelectMenu = { menuId ->
+                                    homeFocusZone = HomeFocusZone.SHELF
                                     focusedActionTile = null
                                     viewModel.selectMenu(menuId)
                                 },
@@ -341,56 +437,20 @@ fun HorizonHomeScreen(
                                 apps = state.shelfApps,
                                 focusedApp = state.focusedApp,
                                 focusedActionTile = focusedActionTile,
-                                shelfFocusRequester = shelfFocusRequester,
+                                isShelfActive = homeFocusZone == HomeFocusZone.SHELF,
                                 showAppNames = state.settings.showAppNamesOnShelf,
                                 isCompactHeight = isCompactHeight,
                                 getCachedIcon = viewModel::getCachedIcon,
                                 loadIcon = viewModel::loadIcon,
                                 onFocusApp = {
+                                    homeFocusZone = HomeFocusZone.SHELF
                                     focusedActionTile = null
                                     viewModel.focusApp(it.packageName)
                                 },
                                 onLaunchApp = viewModel::launchApp,
                                 onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
                                 onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
-                                onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) },
-                                onShelfDirectionLeft = {
-                                    when (focusedActionTile) {
-                                        ShelfActionTile.LIBRARY -> focusedActionTile = ShelfActionTile.ADD_APP
-                                        ShelfActionTile.ADD_APP -> {
-                                            if (state.shelfApps.isNotEmpty()) {
-                                                focusedActionTile = null
-                                                viewModel.focusLastApp()
-                                            }
-                                        }
-                                        null -> viewModel.focusPreviousApp()
-                                    }
-                                },
-                                onShelfDirectionRight = {
-                                    when (focusedActionTile) {
-                                        null -> {
-                                            if (!viewModel.focusNextApp()) {
-                                                focusedActionTile = ShelfActionTile.ADD_APP
-                                            }
-                                        }
-                                        ShelfActionTile.ADD_APP -> focusedActionTile = ShelfActionTile.LIBRARY
-                                        ShelfActionTile.LIBRARY -> Unit
-                                    }
-                                },
-                                onShelfConfirm = {
-                                    when (focusedActionTile) {
-                                        ShelfActionTile.ADD_APP -> viewModel.openOverlay(LauncherOverlay.AddToMenu)
-                                        ShelfActionTile.LIBRARY -> viewModel.openOverlay(LauncherOverlay.Library)
-                                        null -> {
-                                            val app = state.focusedApp
-                                            if (app != null) {
-                                                viewModel.launchApp(app)
-                                            } else {
-                                                viewModel.openOverlay(LauncherOverlay.AddToMenu)
-                                            }
-                                        }
-                                    }
-                                }
+                                onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) }
                             )
                         }
 
@@ -404,6 +464,7 @@ fun HorizonHomeScreen(
                                 totalAppsCount = state.allApps.size,
                                 telemetry = state.telemetry,
                                 isCompactHeight = isCompactHeight,
+                                heroFocusRequester = heroFocusRequester,
                                 getCachedIcon = viewModel::getCachedIcon,
                                 loadIcon = viewModel::loadIcon,
                                 onLaunchApp = viewModel::launchApp,
@@ -416,7 +477,7 @@ fun HorizonHomeScreen(
                             if (isControllerConnected) {
                                 Row(
                                     modifier = Modifier
-                                        .padding(horizontal = 16.dp)
+                                        .padding(horizontal = 20.dp)
                                         .clip(RoundedCornerShape(50))
                                         .background(Color.White.copy(alpha = 0.08f))
                                         .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))

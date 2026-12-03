@@ -19,6 +19,12 @@ enum class ShelfActionTile {
     LIBRARY
 }
 
+enum class HomeFocusZone {
+    TOP_BAR,
+    SHELF,
+    HERO
+}
+
 @Composable
 fun rememberIsControllerConnected(): Boolean {
     val context = LocalContext.current

@@ -30,6 +30,7 @@ data class LauncherPersistedState(
     val customGamePackages: Set<String> = emptySet(),
     val customMediaPackages: Set<String> = emptySet(),
     val recentLaunchTimestamps: Map<String, Long> = emptyMap(),
+    val hasCompletedSetup: Boolean = false,
     val settings: LauncherSettings = LauncherSettings()
 )
 
@@ -49,6 +50,8 @@ class LauncherPreferencesStore(private val context: Context) {
         val PARTICLES_ENABLED = booleanPreferencesKey("particles_enabled")
         val DYNAMIC_ACCENT_GLOW = booleanPreferencesKey("dynamic_accent_glow")
         val SHOW_APP_NAMES = booleanPreferencesKey("show_app_names_on_shelf")
+        val PS5_SOUND_ENABLED = booleanPreferencesKey("ps5_sound_enabled")
+        val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
         val ORIENTATION_MODE = stringPreferencesKey("orientation_mode")
     }
 
@@ -111,12 +114,14 @@ class LauncherPreferencesStore(private val context: Context) {
             customGamePackages = prefs[Keys.CUSTOM_GAME_PACKAGES] ?: emptySet(),
             customMediaPackages = prefs[Keys.CUSTOM_MEDIA_PACKAGES] ?: emptySet(),
             recentLaunchTimestamps = recentMap,
+            hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false,
             settings = LauncherSettings(
                 backdropStyle = style,
                 customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
-                particlesEnabled = prefs[Keys.PARTICLES_ENABLED] ?: true,
+                particlesEnabled = prefs[Keys.PARTICLES_ENABLED] ?: false,
                 dynamicAccentGlow = prefs[Keys.DYNAMIC_ACCENT_GLOW] ?: true,
                 showAppNamesOnShelf = prefs[Keys.SHOW_APP_NAMES] ?: true,
+                ps5SoundEnabled = prefs[Keys.PS5_SOUND_ENABLED] ?: true,
                 orientationMode = orientation
             )
         )
@@ -264,6 +269,18 @@ class LauncherPreferencesStore(private val context: Context) {
     suspend fun setShowAppNamesOnShelf(show: Boolean) {
         context.launcherDataStore.edit { prefs ->
             prefs[Keys.SHOW_APP_NAMES] = show
+        }
+    }
+
+    suspend fun setPs5SoundEnabled(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.PS5_SOUND_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setSetupCompleted(completed: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.HAS_COMPLETED_SETUP] = completed
         }
     }
 

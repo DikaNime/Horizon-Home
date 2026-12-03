@@ -70,16 +70,16 @@ fun ConsoleBackdrop(
         } else {
             val request = remember(effectiveStyle, customWallpaperUri) {
                 val data: Any = when (effectiveStyle) {
-                    BackdropStyle.HORIZON_BLUE -> R.drawable.img_console_backdrop
-                    BackdropStyle.MEDIA_AURORA -> R.drawable.img_media_backdrop
+                    BackdropStyle.HORIZON_BLUE -> R.drawable.img_console_backdrop_clean_1796315226896
+                    BackdropStyle.MEDIA_AURORA -> R.drawable.img_media_backdrop_clean_1796315228856
                     BackdropStyle.CUSTOM_PHOTO -> Uri.parse(customWallpaperUri)
-                    BackdropStyle.PURE_OBSIDIAN -> R.drawable.img_console_backdrop
+                    BackdropStyle.PURE_OBSIDIAN -> R.drawable.img_console_backdrop_clean_1796315226896
                 }
                 ImageRequest.Builder(context)
                     .data(data)
-                    .size(1024)
+                    .size(1280)
                     .bitmapConfig(Bitmap.Config.RGB_565)
-                    .error(R.drawable.img_console_backdrop)
+                    .error(R.drawable.img_console_backdrop_clean_1796315226896)
                     .crossfade(false)
                     .build()
             }
@@ -87,41 +87,41 @@ fun ConsoleBackdrop(
                 model = request,
                 contentDescription = stringResource(R.string.cd_backdrop),
                 contentScale = ContentScale.Crop,
-                alpha = 0.66f,
+                alpha = if (effectiveStyle == BackdropStyle.CUSTOM_PHOTO) 0.78f else 0.72f,
                 modifier = Modifier.fillMaxSize()
             )
         }
 
-        // Cached radial accent wash & deep PS5 atmospheric vignette (zero per-draw allocations)
         val secondaryTint = when (effectiveStyle) {
             BackdropStyle.MEDIA_AURORA -> ConsoleVioletGlow
             BackdropStyle.PURE_OBSIDIAN -> ConsoleElectricBlue
             else -> ConsoleIceCyan
         }
 
+        // Smooth linear atmospheric wash & vignette (zero radial circles/bokeh)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithCache {
-                    val glowBrush = Brush.radialGradient(
+                    val accentWash = Brush.linearGradient(
                         colors = listOf(
-                            animatedGlow.copy(alpha = 0.30f),
-                            secondaryTint.copy(alpha = 0.08f),
+                            animatedGlow.copy(alpha = if (effectiveStyle == BackdropStyle.CUSTOM_PHOTO) 0.14f else 0.24f),
+                            secondaryTint.copy(alpha = 0.06f),
                             Color.Transparent
                         ),
-                        center = Offset(size.width * 0.22f, size.height * 0.25f),
-                        radius = size.maxDimension * 0.65f
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height)
                     )
                     val vignetteBrush = Brush.verticalGradient(
                         colors = listOf(
-                            ConsoleObsidian.copy(alpha = 0.48f),
-                            ConsoleObsidian.copy(alpha = 0.12f),
-                            ConsoleObsidian.copy(alpha = 0.56f),
-                            ConsoleObsidian.copy(alpha = 0.90f)
+                            ConsoleObsidian.copy(alpha = 0.44f),
+                            ConsoleObsidian.copy(alpha = 0.10f),
+                            ConsoleObsidian.copy(alpha = 0.52f),
+                            ConsoleObsidian.copy(alpha = 0.88f)
                         )
                     )
                     onDrawBehind {
-                        drawRect(brush = glowBrush)
+                        drawRect(brush = accentWash)
                         drawRect(brush = vignetteBrush)
                     }
                 }

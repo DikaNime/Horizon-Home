@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.ConsoleSoundEngine
 import com.example.data.AppCatalogRepository
 import com.example.data.LauncherPreferencesStore
 import com.example.data.MENU_ID_HOME
@@ -35,6 +36,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val prefsStore = LauncherPreferencesStore(application.applicationContext)
     private val repository = AppCatalogRepository(application.applicationContext)
+    private val soundEngine = ConsoleSoundEngine(application.applicationContext)
 
     private val _activeMenuId = MutableStateFlow(MENU_ID_HOME)
     private val _focusedPackage = MutableStateFlow<String?>(null)
@@ -53,6 +55,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var launchStartedAtMs: Long = 0L
 
     private data class BaseCatalogSnapshot(
+        val hasCompletedSetup: Boolean,
         val menus: List<ConsoleMenu>,
         val activeMenu: ConsoleMenu,
         val allApps: List<InstalledApp>,
@@ -103,6 +106,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             )
 
         BaseCatalogSnapshot(
+            hasCompletedSetup = persisted.hasCompletedSetup,
             menus = allMenus,
             activeMenu = activeMenu,
             allApps = allApps,
@@ -132,6 +136,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
 
         LauncherUiState.Ready(
+            hasCompletedSetup = base.hasCompletedSetup,
             menus = base.menus,
             activeMenu = base.activeMenu,
             allApps = base.allApps,
@@ -159,13 +164,38 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
         }
+
+        viewModelScope.launch {
+            uiState
+                .map { (it as? LauncherUiState.Ready)?.settings?.ps5SoundEnabled }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    if (enabled != null) {
+                        soundEngine.enabled = enabled
+                    }
+                }
+        }
     }
+
+    fun playNavSound() = soundEngine.playNavTick()
+
+    fun playConfirmSound() = soundEngine.playConfirm()
 
     fun getCachedIcon(packageName: String): ImageBitmap? = repository.getCachedIcon(packageName)
 
     suspend fun loadIcon(packageName: String): ImageBitmap? = repository.getAppIcon(packageName)
 
+    fun completeInitialSetup() {
+        soundEngine.playLaunch()
+        viewModelScope.launch {
+            prefsStore.setSetupCompleted(true)
+        }
+    }
+
     fun selectMenu(menuId: String) {
+        if (_activeMenuId.value != menuId) {
+            soundEngine.playConfirm()
+        }
         _activeMenuId.value = menuId
         _focusedPackage.value = null
     }
@@ -173,6 +203,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun addCustomMenu(title: String) {
         val clean = title.trim()
         if (clean.isEmpty()) return
+        soundEngine.playConfirm()
         viewModelScope.launch {
             val newId = prefsStore.addCustomMenu(clean)
             _activeMenuId.value = newId
@@ -181,6 +212,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun renameCustomMenu(menuId: String, newTitle: String) {
+        soundEngine.playConfirm()
         viewModelScope.launch {
             prefsStore.renameCustomMenu(menuId, newTitle)
         }
@@ -188,6 +220,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun deleteCustomMenu(menuId: String) {
         if (menuId == MENU_ID_HOME) return
+        soundEngine.playBack()
         viewModelScope.launch {
             prefsStore.deleteCustomMenu(menuId)
             if (_activeMenuId.value == menuId) {
@@ -198,17 +231,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun focusApp(packageName: String) {
-        _focusedPackage.value = packageName
+        if (_focusedPackage.value != packageName) {
+            soundEngine.playNavTick()
+            _focusedPackage.value = packageName
+        }
     }
 
     fun focusFirstApp() {
         val ready = uiState.value as? LauncherUiState.Ready ?: return
-        _focusedPackage.value = ready.shelfApps.firstOrNull()?.packageName
+        val target = ready.shelfApps.firstOrNull()?.packageName
+        if (_focusedPackage.value != target) {
+            soundEngine.playNavTick()
+        }
+        _focusedPackage.value = target
     }
 
     fun focusLastApp() {
         val ready = uiState.value as? LauncherUiState.Ready ?: return
-        _focusedPackage.value = ready.shelfApps.lastOrNull()?.packageName
+        val target = ready.shelfApps.lastOrNull()?.packageName
+        if (_focusedPackage.value != target) {
+            soundEngine.playNavTick()
+        }
+        _focusedPackage.value = target
     }
 
     fun focusNextApp(): Boolean {
@@ -218,9 +262,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val currentIdx = apps.indexOfFirst { it.packageName == ready.focusedApp?.packageName }
         return if (currentIdx in 0 until apps.lastIndex) {
             _focusedPackage.value = apps[currentIdx + 1].packageName
+            soundEngine.playNavTick()
             true
         } else if (currentIdx < 0) {
             _focusedPackage.value = apps.first().packageName
+            soundEngine.playNavTick()
             true
         } else {
             false
@@ -234,6 +280,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val currentIdx = apps.indexOfFirst { it.packageName == ready.focusedApp?.packageName }
         return if (currentIdx > 0) {
             _focusedPackage.value = apps[currentIdx - 1].packageName
+            soundEngine.playNavTick()
             true
         } else {
             false
@@ -263,6 +310,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun launchApp(app: InstalledApp) {
         if (_launchingApp.value != null) return
+        soundEngine.playLaunch()
         _focusedPackage.value = app.packageName
         _activeOverlay.value = LauncherOverlay.None
         _librarySearchQuery.value = ""
@@ -285,15 +333,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun clearLaunchingState() {
-        _launchingApp.value = null
-    }
-
     fun openOverlay(overlay: LauncherOverlay) {
+        soundEngine.playConfirm()
         _activeOverlay.value = overlay
     }
 
     fun closeOverlay() {
+        if (_activeOverlay.value !is LauncherOverlay.None) {
+            soundEngine.playBack()
+        }
         _activeOverlay.value = LauncherOverlay.None
         _librarySearchQuery.value = ""
     }
@@ -303,10 +351,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun selectLibraryFilter(filter: LibraryFilter) {
+        soundEngine.playNavTick()
         _libraryFilter.value = filter
     }
 
     fun toggleAppInActiveMenu(app: InstalledApp) {
+        soundEngine.playConfirm()
         val targetMenuId = _activeMenuId.value
         viewModelScope.launch {
             val nextInMenu = !app.isInActiveMenu
@@ -324,6 +374,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun togglePin(app: InstalledApp) {
+        soundEngine.playConfirm()
         val targetMenuId = _activeMenuId.value
         viewModelScope.launch {
             if (!app.isInActiveMenu) {
@@ -334,12 +385,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setAppCategory(app: InstalledApp, category: AppCategory) {
+        soundEngine.playConfirm()
         viewModelScope.launch {
             prefsStore.setCategoryOverride(app.packageName, category)
         }
     }
 
     fun setAppHidden(app: InstalledApp, hidden: Boolean) {
+        soundEngine.playConfirm()
         viewModelScope.launch {
             prefsStore.setHidden(app.packageName, hidden)
             if (hidden && _focusedPackage.value == app.packageName) {
@@ -349,36 +402,57 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun clearAllHidden() {
+        soundEngine.playConfirm()
         viewModelScope.launch {
             prefsStore.clearAllHidden()
         }
     }
 
     fun updateBackdropStyle(style: BackdropStyle) {
+        soundEngine.playConfirm()
         viewModelScope.launch {
             prefsStore.updateBackdropStyle(style)
         }
     }
 
     fun updateCustomWallpaper(uri: String?) {
+        soundEngine.playConfirm()
         viewModelScope.launch {
-            prefsStore.updateCustomWallpaper(uri)
+            if (uri.isNullOrBlank()) {
+                prefsStore.updateCustomWallpaper(null)
+            } else {
+                val durableUri = repository.saveCustomWallpaperFromGallery(uri) ?: uri
+                prefsStore.updateCustomWallpaper(durableUri)
+            }
+        }
+    }
+
+    fun setPs5SoundEnabled(enabled: Boolean) {
+        soundEngine.enabled = enabled
+        if (enabled) {
+            soundEngine.playConfirm()
+        }
+        viewModelScope.launch {
+            prefsStore.setPs5SoundEnabled(enabled)
         }
     }
 
     fun setDynamicAccentGlow(enabled: Boolean) {
+        soundEngine.playConfirm()
         viewModelScope.launch {
             prefsStore.setDynamicAccentGlow(enabled)
         }
     }
 
     fun setShowAppNamesOnShelf(show: Boolean) {
+        soundEngine.playConfirm()
         viewModelScope.launch {
             prefsStore.setShowAppNamesOnShelf(show)
         }
     }
 
     fun updateOrientationMode(mode: OrientationMode) {
+        soundEngine.playConfirm()
         viewModelScope.launch {
             prefsStore.updateOrientationMode(mode)
         }
@@ -389,15 +463,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openDefaultLauncherChooser() {
+        soundEngine.playConfirm()
         repository.openHomeLauncherChooser()
-    }
-
-    fun openSystemSetting(action: String) {
-        repository.openSystemSetting(action)
     }
 
     override fun onCleared() {
         super.onCleared()
+        soundEngine.release()
         repository.release()
     }
 }

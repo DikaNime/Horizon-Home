@@ -27,8 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SignalCellularAlt
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Icon
@@ -66,7 +66,7 @@ fun ConsoleTopBar(
     onSelectMenu: (String) -> Unit,
     onLongPressCustomMenu: (ConsoleMenu) -> Unit,
     onAddManualMenu: () -> Unit,
-    onOpenControlCenter: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -144,37 +144,40 @@ fun ConsoleTopBar(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Right: Minimalist PS5 floating status icons + clean clock
-        val (ccFocusSource, ccFocused) = rememberConsoleFocusInteraction()
+        // Right: PS5-style Settings Gear Icon + Wi-Fi + Battery + Clock (Control Center removed)
         Row(
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(50))
-                .then(
-                    if (ccFocused) {
-                        Modifier
-                            .background(Color.White.copy(alpha = 0.18f))
-                            .border(1.5.dp, ConsoleIceCyan, RoundedCornerShape(50))
-                    } else {
-                        Modifier
-                    }
-                )
-                .clickable(
-                    interactionSource = ccFocusSource,
-                    indication = LocalIndication.current,
-                    onClick = onOpenControlCenter
-                )
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .testTag("top_status_control_center"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Tune,
-                contentDescription = stringResource(R.string.cd_control_center),
-                tint = ConsoleTextSecondary,
-                modifier = Modifier.size(15.dp)
-            )
+            val (gearFocusSource, gearFocused) = rememberConsoleFocusInteraction()
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (gearFocused) Color.White
+                        else Color.White.copy(alpha = 0.10f)
+                    )
+                    .then(
+                        if (gearFocused) Modifier.border(1.5.dp, ConsoleIceCyan, CircleShape)
+                        else Modifier
+                    )
+                    .clickable(
+                        interactionSource = gearFocusSource,
+                        indication = LocalIndication.current,
+                        onClick = onOpenSettings
+                    )
+                    .testTag("top_settings_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = stringResource(R.string.cd_settings),
+                    tint = if (gearFocused) Color.Black else ConsoleTextPrimary,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
 
             Icon(
                 imageVector = when {

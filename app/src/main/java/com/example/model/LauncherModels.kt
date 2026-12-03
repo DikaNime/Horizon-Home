@@ -64,9 +64,10 @@ data class SystemTelemetry(
 data class LauncherSettings(
     val backdropStyle: BackdropStyle = BackdropStyle.HORIZON_BLUE,
     val customWallpaperUri: String? = null,
-    val particlesEnabled: Boolean = true,
+    val particlesEnabled: Boolean = false,
     val dynamicAccentGlow: Boolean = true,
     val showAppNamesOnShelf: Boolean = true,
+    val ps5SoundEnabled: Boolean = true,
     val orientationMode: OrientationMode = OrientationMode.AUTO
 )
 
@@ -74,7 +75,6 @@ sealed interface LauncherOverlay {
     data object None : LauncherOverlay
     data object AddToMenu : LauncherOverlay
     data object Library : LauncherOverlay
-    data object ControlCenter : LauncherOverlay
     data object Settings : LauncherOverlay
     data class AppOptions(val app: InstalledApp) : LauncherOverlay
 }
@@ -83,6 +83,7 @@ sealed interface LauncherUiState {
     data object Loading : LauncherUiState
     @Immutable
     data class Ready(
+        val hasCompletedSetup: Boolean,
         val menus: List<ConsoleMenu>,
         val activeMenu: ConsoleMenu,
         val allApps: List<InstalledApp>,

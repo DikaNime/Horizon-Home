@@ -14,8 +14,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -40,8 +44,13 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +74,8 @@ import com.example.ui.theme.ConsoleObsidian
 import com.example.ui.theme.ConsoleSurfaceElevated
 import com.example.ui.theme.ConsoleTextPrimary
 import com.example.ui.theme.ConsoleTextSecondary
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.abs
 
 @Composable
 fun ConsoleCardRail(
@@ -77,6 +88,7 @@ fun ConsoleCardRail(
     getCachedIcon: (String) -> ImageBitmap? = { null },
     loadIcon: suspend (String) -> ImageBitmap?,
     onFocusApp: (InstalledApp) -> Unit,
+    onFocusActionTile: (ShelfActionTile) -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongPressApp: (InstalledApp) -> Unit,
     onOpenAddToHome: () -> Unit,
@@ -84,6 +96,19 @@ fun ConsoleCardRail(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
+    val snapFlingBehavior = rememberSnapFlingBehavior(
+        lazyListState = listState,
+        snapPosition = SnapPosition.Start
+    )
+
+    var sawUserScroll by remember { mutableStateOf(false) }
+    var isProgrammaticScroll by remember { mutableStateOf(false) }
+    var touchLockedTargetIndex by remember { mutableIntStateOf(-1) }
+
+    val latestApps by rememberUpdatedState(apps)
+    val latestOnFocusApp by rememberUpdatedState(onFocusApp)
+    val latestOnFocusActionTile by rememberUpdatedState(onFocusActionTile)
+
     val focusedAppIndex = if (focusedActionTile == null) {
         apps.indexOfFirst { it.packageName == focusedApp?.packageName }
     } else {
@@ -95,16 +120,71 @@ fun ConsoleCardRail(
         null -> focusedAppIndex
     }
 
-    // Smooth PS5 shelf glide: keeps the selected item comfortably framed without jerky jumps
+    fun lockSelectionAtIndex(index: Int) {
+        val currentApps = latestApps
+        val clamped = index.coerceIn(0, currentApps.size + 1)
+        when {
+            clamped in currentApps.indices -> latestOnFocusApp(currentApps[clamped])
+            clamped == currentApps.size -> latestOnFocusActionTile(ShelfActionTile.ADD_APP)
+            else -> latestOnFocusActionTile(ShelfActionTile.LIBRARY)
+        }
+    }
+
+    // Also record drag interactions as user scroll
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                sawUserScroll = true
+            }
+        }
+    }
+
+    // Single-owner settle listener: once finger swipe/fling stops, lock the left-most icon cleanly
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { scrolling ->
+                if (scrolling) {
+                    if (!isProgrammaticScroll) {
+                        sawUserScroll = true
+                    }
+                } else if (sawUserScroll) {
+                    sawUserScroll = false
+                    val visible = listState.layoutInfo.visibleItemsInfo
+                    val anchorItem = visible.minByOrNull { abs(it.offset) }
+                    if (anchorItem != null) {
+                        val totalCount = latestApps.size + 2
+                        val snappedIdx = anchorItem.index.coerceIn(0, (totalCount - 1).coerceAtLeast(0))
+                        touchLockedTargetIndex = snappedIdx
+                        lockSelectionAtIndex(snappedIdx)
+                        if (listState.firstVisibleItemIndex != snappedIdx || listState.firstVisibleItemScrollOffset != 0) {
+                            isProgrammaticScroll = true
+                            try {
+                                listState.animateScrollToItem(index = snappedIdx, scrollOffset = 0)
+                            } finally {
+                                isProgrammaticScroll = false
+                            }
+                        }
+                    }
+                }
+            }
+    }
+
+    // PS5 Left-Lock Behavior for D-Pad, Stick, and Taps (skips duplicate scroll after touch settle)
     LaunchedEffect(targetScrollIndex) {
         if (targetScrollIndex < 0) return@LaunchedEffect
-        val layoutInfo = listState.layoutInfo
-        val visible = layoutInfo.visibleItemsInfo
-        val match = visible.firstOrNull { it.index == targetScrollIndex }
-        val nearStartEdge = match != null && match.offset < layoutInfo.viewportStartOffset + 12
-        val nearEndEdge = match != null && (match.offset + match.size) > (layoutInfo.viewportEndOffset - 24)
-        if (match == null || nearStartEdge || nearEndEdge) {
-            listState.animateScrollToItem(index = (targetScrollIndex - 1).coerceAtLeast(0))
+        if (touchLockedTargetIndex == targetScrollIndex) {
+            touchLockedTargetIndex = -1
+            return@LaunchedEffect
+        }
+        touchLockedTargetIndex = -1
+        if (!sawUserScroll) {
+            isProgrammaticScroll = true
+            try {
+                listState.animateScrollToItem(index = targetScrollIndex, scrollOffset = 0)
+            } finally {
+                isProgrammaticScroll = false
+            }
         }
     }
 
@@ -123,71 +203,83 @@ fun ConsoleCardRail(
             .fillMaxWidth()
             .focusProperties { canFocus = false }
     ) {
-        LazyRow(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusProperties { canFocus = false },
-            contentPadding = PaddingValues(
-                horizontal = 18.dp,
-                vertical = if (isCompactHeight) 4.dp else 6.dp
-            ),
-            horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 10.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            itemsIndexed(
-                items = apps,
-                key = { _, item -> item.packageName },
-                contentType = { _, _ -> "shelf_app" }
-            ) { _, app ->
-                val isFocused = focusedActionTile == null && app.packageName == focusedApp?.packageName
-                ConsoleAppTile(
-                    app = app,
-                    isFocused = isFocused,
-                    isShelfActive = isShelfActive,
-                    focusedTileSize = focusedTileSize,
-                    unfocusedTileSize = unfocusedTileSize,
-                    getCachedIcon = getCachedIcon,
-                    loadIcon = loadIcon,
-                    onClick = {
-                        if (isFocused) onLaunchApp(app) else onFocusApp(app)
-                    },
-                    onLongClick = { onLongPressApp(app) }
-                )
-            }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val endLockPadding = (maxWidth - focusedTileSize - 18.dp).coerceAtLeast(18.dp)
+            LazyRow(
+                state = listState,
+                flingBehavior = snapFlingBehavior,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusProperties { canFocus = false },
+                contentPadding = PaddingValues(
+                    start = 18.dp,
+                    end = endLockPadding,
+                    top = if (isCompactHeight) 4.dp else 6.dp,
+                    bottom = if (isCompactHeight) 4.dp else 6.dp
+                ),
+                horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 10.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                itemsIndexed(
+                    items = apps,
+                    key = { _, item -> item.packageName },
+                    contentType = { _, _ -> "shelf_app" }
+                ) { _, app ->
+                    val isFocused = focusedActionTile == null && app.packageName == focusedApp?.packageName
+                    ConsoleAppTile(
+                        app = app,
+                        isFocused = isFocused,
+                        isShelfActive = isShelfActive,
+                        focusedTileSize = focusedTileSize,
+                        unfocusedTileSize = unfocusedTileSize,
+                        getCachedIcon = getCachedIcon,
+                        loadIcon = loadIcon,
+                        onClick = {
+                            if (isFocused) onLaunchApp(app) else onFocusApp(app)
+                        },
+                        onLongClick = { onLongPressApp(app) }
+                    )
+                }
 
-            item(key = "add_app_tile", contentType = "action_tile") {
-                val isAddFocused = focusedActionTile == ShelfActionTile.ADD_APP
-                ConsoleActionEndTile(
-                    icon = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.add_app_to_home),
-                    focusedTileSize = focusedTileSize,
-                    unfocusedTileSize = unfocusedTileSize,
-                    isFocused = isAddFocused,
-                    isShelfActive = isShelfActive,
-                    highlighted = apps.isEmpty(),
-                    onClick = onOpenAddToHome,
-                    modifier = Modifier.testTag("shelf_add_app_tile")
-                )
-            }
+                item(key = "add_app_tile", contentType = "action_tile") {
+                    val isAddFocused = focusedActionTile == ShelfActionTile.ADD_APP
+                    ConsoleActionEndTile(
+                        icon = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.add_app_to_home),
+                        focusedTileSize = focusedTileSize,
+                        unfocusedTileSize = unfocusedTileSize,
+                        isFocused = isAddFocused,
+                        isShelfActive = isShelfActive,
+                        highlighted = apps.isEmpty(),
+                        onClick = {
+                            if (isAddFocused || apps.isEmpty()) onOpenAddToHome()
+                            else onFocusActionTile(ShelfActionTile.ADD_APP)
+                        },
+                        modifier = Modifier.testTag("shelf_add_app_tile")
+                    )
+                }
 
-            item(key = "library_end_tile", contentType = "action_tile") {
-                val isLibFocused = focusedActionTile == ShelfActionTile.LIBRARY
-                ConsoleActionEndTile(
-                    icon = Icons.Rounded.GridView,
-                    contentDescription = stringResource(R.string.cd_library),
-                    focusedTileSize = focusedTileSize,
-                    unfocusedTileSize = unfocusedTileSize,
-                    isFocused = isLibFocused,
-                    isShelfActive = isShelfActive,
-                    highlighted = false,
-                    onClick = onOpenLibrary,
-                    modifier = Modifier.testTag("shelf_library_tile")
-                )
+                item(key = "library_end_tile", contentType = "action_tile") {
+                    val isLibFocused = focusedActionTile == ShelfActionTile.LIBRARY
+                    ConsoleActionEndTile(
+                        icon = Icons.Rounded.GridView,
+                        contentDescription = stringResource(R.string.cd_library),
+                        focusedTileSize = focusedTileSize,
+                        unfocusedTileSize = unfocusedTileSize,
+                        isFocused = isLibFocused,
+                        isShelfActive = isShelfActive,
+                        highlighted = false,
+                        onClick = {
+                            if (isLibFocused) onOpenLibrary()
+                            else onFocusActionTile(ShelfActionTile.LIBRARY)
+                        },
+                        modifier = Modifier.testTag("shelf_library_tile")
+                    )
+                }
             }
         }
 
-        // Smooth PS5-style selected title slide/fade directly below the shelf row
+        // Smooth PS5-style selected title slide/fade directly below the locked-left shelf item
         if (showAppNames && !selectedLabel.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(2.dp))
             AnimatedContent(

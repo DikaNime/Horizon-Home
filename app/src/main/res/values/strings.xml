@@ -10,7 +10,6 @@
     <string name="action_library">Pustaka Aplikasi</string>
     <string name="action_search">Cari Aplikasi</string>
     <string name="action_settings">Pengaturan</string>
-    <string name="action_control_center">Pusat Kontrol</string>
     <string name="action_set_default_launcher">Jadikan Launcher Utama</string>
     <string name="search_placeholder">Ketik nama aplikasi atau game…</string>
     <string name="empty_search">Tidak ada aplikasi yang cocok</string>
@@ -28,7 +27,6 @@
     <string name="category_utility">Utilitas</string>
     <string name="cd_search">Cari aplikasi</string>
     <string name="cd_settings">Pengaturan launcher</string>
-    <string name="cd_control_center">Buka pusat kontrol</string>
     <string name="cd_library">Buka pustaka aplikasi</string>
     <string name="cd_close">Tutup</string>
     <string name="cd_app_options">Opsi aplikasi</string>
@@ -42,9 +40,17 @@
     <string name="empty_home_title">Halaman Utama Kosong</string>
     <string name="empty_home_subtitle">Tambahkan game atau aplikasi pilihan Anda secara manual ke rak beranda.</string>
     <string name="orientation_section_title">Orientasi Layar</string>
-    <string name="orientation_landscape">Landscape (Mode Konsol)</string>
+    <string name="orientation_landscape">Landscape Paksa (Terkunci Mendatar)</string>
     <string name="orientation_auto">Otomatis (Ikuti Sensor)</string>
-    <string name="orientation_portrait">Portrait (Tegak)</string>
+    <string name="orientation_portrait">Portrait Paksa (Terkunci Tegak)</string>
+    <string name="sound_section_title">Audio &amp; Pengalaman Konsol</string>
+    <string name="ps5_sound_title">Suara Konsol PS5</string>
+    <string name="ps5_sound_subtitle">Aktifkan efek suara navigasi dan peluncuran ala PS5</string>
+    <string name="custom_wallpaper_pick">Pilih Gambar dari Galeri</string>
+    <string name="custom_wallpaper_change">Ganti Gambar Pribadi (Galeri)</string>
+    <string name="custom_wallpaper_reset">Hapus Gambar</string>
+    <string name="setup_welcome_subtitle">Antarmuka konsol cepat, bersih tanpa efek lingkaran, dan siap kontroler.</string>
+    <string name="setup_start_button">Mulai</string>
     <string name="add_manual_menu">Tambah Menu Baru</string>
     <string name="add_manual_menu_short">Menu</string>
     <string name="hold_for_settings_hint">Sentuh &amp; tahan layar beberapa detik untuk Pengaturan</string>

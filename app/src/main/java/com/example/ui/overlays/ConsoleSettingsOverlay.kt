@@ -1,6 +1,5 @@
 package com.example.ui.overlays
 
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -9,7 +8,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +28,7 @@ import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -57,7 +56,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +81,7 @@ fun ConsoleSettingsOverlay(
     onSelectOrientationMode: (OrientationMode) -> Unit,
     onSelectBackdropStyle: (BackdropStyle) -> Unit,
     onCustomWallpaperPicked: (String?) -> Unit,
+    onTogglePs5Sound: (Boolean) -> Unit,
     onToggleDynamicGlow: (Boolean) -> Unit,
     onToggleShowNames: (Boolean) -> Unit,
     onClearHiddenApps: () -> Unit,
@@ -91,17 +90,10 @@ fun ConsoleSettingsOverlay(
 ) {
     BackHandler(onBack = onClose)
 
-    val context = LocalContext.current
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
             onCustomWallpaperPicked(uri.toString())
         }
     }
@@ -145,7 +137,22 @@ fun ConsoleSettingsOverlay(
             }
         }
 
-        // Screen Orientation Selector (Landscape / Auto / Portrait)
+        // Audio & PS5 Console Sound Setting
+        Text(
+            text = stringResource(R.string.sound_section_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = ConsoleTextPrimary
+        )
+
+        SettingSwitchRow(
+            title = stringResource(R.string.ps5_sound_title),
+            subtitle = stringResource(R.string.ps5_sound_subtitle),
+            checked = settings.ps5SoundEnabled,
+            onCheckedChange = onTogglePs5Sound,
+            modifier = Modifier.testTag("settings_ps5_sound_switch")
+        )
+
+        // Forced Portrait / Forced Landscape / Auto Orientation Selector
         Text(
             text = stringResource(R.string.orientation_section_title),
             style = MaterialTheme.typography.titleMedium,
@@ -155,8 +162,8 @@ fun ConsoleSettingsOverlay(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val orientations = listOf(
                 Triple(OrientationMode.LANDSCAPE, R.string.orientation_landscape, Icons.Rounded.StayCurrentLandscape),
-                Triple(OrientationMode.AUTO, R.string.orientation_auto, Icons.Rounded.ScreenRotation),
-                Triple(OrientationMode.PORTRAIT, R.string.orientation_portrait, Icons.Rounded.StayCurrentPortrait)
+                Triple(OrientationMode.PORTRAIT, R.string.orientation_portrait, Icons.Rounded.StayCurrentPortrait),
+                Triple(OrientationMode.AUTO, R.string.orientation_auto, Icons.Rounded.ScreenRotation)
             )
             orientations.forEach { (mode, labelRes, icon) ->
                 val selected = settings.orientationMode == mode
@@ -216,14 +223,14 @@ fun ConsoleSettingsOverlay(
         }
 
         Text(
-            text = "Tema Latar Konsol",
+            text = "Tema Latar & Gambar Pribadi",
             style = MaterialTheme.typography.titleMedium,
             color = ConsoleTextPrimary
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val themes = listOf(
-                BackdropStyle.HORIZON_BLUE to "Horizon Blue (Gelombang Konsol)",
+                BackdropStyle.HORIZON_BLUE to "Horizon Blue (Gelombang Bersih)",
                 BackdropStyle.MEDIA_AURORA to "Media Aurora (Cyan & Violet)",
                 BackdropStyle.PURE_OBSIDIAN to "Obsidian Minimalis"
             )
@@ -275,25 +282,34 @@ fun ConsoleSettingsOverlay(
                 }
             }
 
+            val hasCustomPhoto = !settings.customWallpaperUri.isNullOrBlank() &&
+                settings.backdropStyle == BackdropStyle.CUSTOM_PHOTO
+            val (pickFocusSource, pickFocused) = rememberConsoleFocusInteraction()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(14.dp))
                     .background(
-                        if (settings.backdropStyle == BackdropStyle.CUSTOM_PHOTO) {
-                            ConsoleElectricBlue.copy(alpha = 0.28f)
-                        } else {
-                            ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                        when {
+                            pickFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
+                            hasCustomPhoto -> ConsoleElectricBlue.copy(alpha = 0.28f)
+                            else -> ConsoleSurfaceElevated.copy(alpha = 0.78f)
                         }
                     )
                     .border(
-                        1.dp,
-                        if (settings.backdropStyle == BackdropStyle.CUSTOM_PHOTO) ConsoleIceCyan
-                        else Color.White.copy(alpha = 0.14f),
-                        RoundedCornerShape(14.dp)
+                        width = if (pickFocused) 2.dp else 1.dp,
+                        color = when {
+                            pickFocused -> Color.White
+                            hasCustomPhoto -> ConsoleIceCyan
+                            else -> Color.White.copy(alpha = 0.14f)
+                        },
+                        shape = RoundedCornerShape(14.dp)
                     )
-                    .clickable {
+                    .clickable(
+                        interactionSource = pickFocusSource,
+                        indication = LocalIndication.current
+                    ) {
                         photoPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
@@ -310,15 +326,54 @@ fun ConsoleSettingsOverlay(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Pilih Wallpaper dari Galeri",
+                    text = stringResource(
+                        if (hasCustomPhoto) R.string.custom_wallpaper_change else R.string.custom_wallpaper_pick
+                    ),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = ConsoleTextPrimary
+                    color = ConsoleTextPrimary,
+                    modifier = Modifier.weight(1f)
                 )
+                if (hasCustomPhoto) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = ConsoleIceCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            if (!settings.customWallpaperUri.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(ConsoleSurfaceElevated.copy(alpha = 0.65f))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                        .clickable { onCustomWallpaperPicked(null) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("settings_clear_wallpaper"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        tint = ConsoleTextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.custom_wallpaper_reset),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ConsoleTextSecondary
+                    )
+                }
             }
         }
 
         Text(
-            text = "Efek Visual & Tata Letak",
+            text = "Tampilan Rak & Aksen",
             style = MaterialTheme.typography.titleMedium,
             color = ConsoleTextPrimary
         )
@@ -398,11 +453,12 @@ private fun SettingSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val (focusSource, isFocused) = rememberConsoleFocusInteraction()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(

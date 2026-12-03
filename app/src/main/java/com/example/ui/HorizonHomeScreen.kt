@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -80,10 +83,10 @@ import com.example.ui.components.rememberIsControllerConnected
 import com.example.ui.overlays.AddManualMenuDialog
 import com.example.ui.overlays.AddToHomeOverlay
 import com.example.ui.overlays.AppOptionsSheet
-import com.example.ui.overlays.ConsoleControlCenterOverlay
 import com.example.ui.overlays.ConsoleLaunchOverlay
 import com.example.ui.overlays.ConsoleLibraryOverlay
 import com.example.ui.overlays.ConsoleSettingsOverlay
+import com.example.ui.overlays.ConsoleWelcomeSetupOverlay
 import com.example.ui.overlays.EditManualMenuDialog
 import com.example.ui.theme.ConsoleError
 import com.example.ui.theme.ConsoleIceCyan
@@ -112,6 +115,7 @@ fun HorizonHomeScreen(
     var holdProgress by remember { mutableFloatStateOf(0f) }
     var focusedActionTile by remember { mutableStateOf<ShelfActionTile?>(null) }
     var homeFocusZone by remember { mutableStateOf(HomeFocusZone.SHELF) }
+    var shouldPlayHomeReveal by remember { mutableStateOf(false) }
 
     val firstTabFocusRequester = remember { FocusRequester() }
     val heroFocusRequester = remember { FocusRequester() }
@@ -142,12 +146,12 @@ fun HorizonHomeScreen(
         }
     }
 
-    // Apply user's selected screen orientation (Landscape / Auto / Portrait)
+    // Apply user's selected screen orientation (Forced Landscape / Forced Portrait / Auto)
     val orientationMode = (uiState as? LauncherUiState.Ready)?.settings?.orientationMode
     LaunchedEffect(orientationMode) {
         val activity = context as? Activity ?: return@LaunchedEffect
         val target = when (orientationMode) {
-            OrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            OrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             OrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             OrientationMode.AUTO, null -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         }
@@ -175,7 +179,12 @@ fun HorizonHomeScreen(
     }
 
     // As a real Android home launcher, Back on the root home screen stays on Home
-    BackHandler(enabled = activeOverlay is LauncherOverlay.None && !showAddMenuDialog && editingMenu == null) {
+    BackHandler(
+        enabled = readyState?.hasCompletedSetup == true &&
+            activeOverlay is LauncherOverlay.None &&
+            !showAddMenuDialog &&
+            editingMenu == null
+    ) {
         homeFocusZone = HomeFocusZone.SHELF
         focusedActionTile = null
         focusManager.clearFocus(force = true)
@@ -189,6 +198,11 @@ fun HorizonHomeScreen(
             .onPreviewKeyEvent { keyEvent ->
                 if (launchingApp != null) return@onPreviewKeyEvent true
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+
+                val currentReady = uiState as? LauncherUiState.Ready ?: return@onPreviewKeyEvent false
+                if (!currentReady.hasCompletedSetup) {
+                    return@onPreviewKeyEvent false
+                }
 
                 // Button B / Circle acts as universal Back across overlays
                 if (activeOverlay !is LauncherOverlay.None) {
@@ -207,8 +221,6 @@ fun HorizonHomeScreen(
                     }
                     return@onPreviewKeyEvent false
                 }
-
-                val currentReady = uiState as? LauncherUiState.Ready ?: return@onPreviewKeyEvent false
 
                 // Global gamepad shortcuts on root Home dashboard
                 when (keyEvent.key) {
@@ -243,10 +255,6 @@ fun HorizonHomeScreen(
                         viewModel.openOverlay(LauncherOverlay.Settings)
                         return@onPreviewKeyEvent true
                     }
-                    Key.ButtonSelect -> {
-                        viewModel.openOverlay(LauncherOverlay.ControlCenter)
-                        return@onPreviewKeyEvent true
-                    }
                     Key.ButtonB -> {
                         homeFocusZone = HomeFocusZone.SHELF
                         focusedActionTile = if (currentReady.shelfApps.isEmpty()) ShelfActionTile.ADD_APP else null
@@ -263,7 +271,10 @@ fun HorizonHomeScreen(
                         when (keyEvent.key) {
                             Key.DirectionLeft -> {
                                 when (focusedActionTile) {
-                                    ShelfActionTile.LIBRARY -> focusedActionTile = ShelfActionTile.ADD_APP
+                                    ShelfActionTile.LIBRARY -> {
+                                        focusedActionTile = ShelfActionTile.ADD_APP
+                                        viewModel.playNavSound()
+                                    }
                                     ShelfActionTile.ADD_APP -> {
                                         if (currentReady.shelfApps.isNotEmpty()) {
                                             focusedActionTile = null
@@ -279,9 +290,13 @@ fun HorizonHomeScreen(
                                     null -> {
                                         if (!viewModel.focusNextApp()) {
                                             focusedActionTile = ShelfActionTile.ADD_APP
+                                            viewModel.playNavSound()
                                         }
                                     }
-                                    ShelfActionTile.ADD_APP -> focusedActionTile = ShelfActionTile.LIBRARY
+                                    ShelfActionTile.ADD_APP -> {
+                                        focusedActionTile = ShelfActionTile.LIBRARY
+                                        viewModel.playNavSound()
+                                    }
                                     ShelfActionTile.LIBRARY -> Unit
                                 }
                                 true
@@ -303,11 +318,13 @@ fun HorizonHomeScreen(
                             }
                             Key.DirectionUp -> {
                                 homeFocusZone = HomeFocusZone.TOP_BAR
+                                viewModel.playNavSound()
                                 runCatching { firstTabFocusRequester.requestFocus() }
                                 true
                             }
                             Key.DirectionDown -> {
                                 homeFocusZone = HomeFocusZone.HERO
+                                viewModel.playNavSound()
                                 runCatching { heroFocusRequester.requestFocus() }
                                 true
                             }
@@ -318,6 +335,7 @@ fun HorizonHomeScreen(
                     HomeFocusZone.TOP_BAR -> {
                         if (keyEvent.key == Key.DirectionDown) {
                             homeFocusZone = HomeFocusZone.SHELF
+                            viewModel.playNavSound()
                             focusManager.clearFocus(force = true)
                             true
                         } else {
@@ -328,6 +346,7 @@ fun HorizonHomeScreen(
                     HomeFocusZone.HERO -> {
                         if (keyEvent.key == Key.DirectionUp) {
                             homeFocusZone = HomeFocusZone.SHELF
+                            viewModel.playNavSound()
                             focusManager.clearFocus(force = true)
                             true
                         } else {
@@ -384,297 +403,325 @@ fun HorizonHomeScreen(
                     dynamicAccentGlow = state.settings.dynamicAccentGlow
                 )
 
-                // Main PS5 Dashboard Stage — touch & hold open area for ~1.1s opens Settings
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(activeOverlay) {
-                            if (activeOverlay !is LauncherOverlay.None) return@pointerInput
-                            val touchSlop = viewConfiguration.touchSlop
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = true)
-                                homeFocusZone = HomeFocusZone.SHELF
-                                val startPos = down.position
-                                var active = true
-                                val holdJob = coroutineScope.launch {
-                                    val startTime = System.currentTimeMillis()
-                                    delay(160L)
-                                    while (active) {
-                                        val elapsed = System.currentTimeMillis() - startTime
-                                        val fraction = (elapsed.toFloat() / HOLD_TO_SETTINGS_MS).coerceIn(0f, 1f)
-                                        holdProgress = fraction
-                                        if (fraction >= 1f) {
-                                            active = false
-                                            holdProgress = 0f
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            viewModel.openOverlay(LauncherOverlay.Settings)
-                                            break
-                                        }
-                                        delay(16L)
-                                    }
-                                }
-
-                                try {
-                                    while (active) {
-                                        val event = awaitPointerEvent(PointerEventPass.Main)
-                                        val change = event.changes.firstOrNull { it.id == down.id }
-                                        if (change == null || !change.pressed) {
-                                            break
-                                        }
-                                        if ((change.position - startPos).getDistance() > touchSlop) {
-                                            break
-                                        }
-                                    }
-                                } finally {
-                                    active = false
-                                    holdJob.cancel()
-                                    holdProgress = 0f
-                                }
-                            }
+                if (!state.hasCompletedSetup) {
+                    ConsoleWelcomeSetupOverlay(
+                        sampleApps = state.allApps,
+                        isCompactHeight = isCompactHeight,
+                        getCachedIcon = viewModel::getCachedIcon,
+                        loadIcon = viewModel::loadIcon,
+                        onStartPressed = {
+                            shouldPlayHomeReveal = true
+                            viewModel.completeInitialSetup()
                         }
-                ) {
-                    Column(
+                    )
+                } else {
+                    // PS5 Home reveal animation when entering from first-install Setup
+                    val homeAlpha = remember(shouldPlayHomeReveal) { Animatable(if (shouldPlayHomeReveal) 0f else 1f) }
+                    val railSlideX = remember(shouldPlayHomeReveal) { Animatable(if (shouldPlayHomeReveal) 64f else 0f) }
+                    val heroSlideY = remember(shouldPlayHomeReveal) { Animatable(if (shouldPlayHomeReveal) 28f else 0f) }
+
+                    LaunchedEffect(shouldPlayHomeReveal) {
+                        if (shouldPlayHomeReveal) {
+                            launch { homeAlpha.animateTo(1f, tween(300, easing = FastOutSlowInEasing)) }
+                            launch { railSlideX.animateTo(0f, tween(340, easing = FastOutSlowInEasing)) }
+                            launch { heroSlideY.animateTo(0f, tween(340, easing = FastOutSlowInEasing)) }
+                        }
+                    }
+
+                    // Main PS5 Dashboard Stage — touch & hold open area for ~1.1s opens Settings
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .navigationBarsPadding()
-                            .padding(bottom = if (isCompactHeight) 10.dp else 16.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            ConsoleTopBar(
-                                menus = state.menus,
-                                activeMenu = state.activeMenu,
-                                telemetry = state.telemetry,
-                                isCompactHeight = isCompactHeight,
-                                firstTabFocusRequester = firstTabFocusRequester,
-                                onSelectMenu = { menuId ->
+                            .graphicsLayer { alpha = homeAlpha.value }
+                            .pointerInput(activeOverlay) {
+                                if (activeOverlay !is LauncherOverlay.None) return@pointerInput
+                                val touchSlop = viewConfiguration.touchSlop
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = true)
                                     homeFocusZone = HomeFocusZone.SHELF
-                                    focusedActionTile = null
-                                    viewModel.selectMenu(menuId)
-                                },
-                                onLongPressCustomMenu = { editingMenu = it },
-                                onAddManualMenu = { showAddMenuDialog = true },
-                                onOpenControlCenter = { viewModel.openOverlay(LauncherOverlay.ControlCenter) }
-                            )
+                                    val startPos = down.position
+                                    var active = true
+                                    val holdJob = coroutineScope.launch {
+                                        val startTime = System.currentTimeMillis()
+                                        delay(160L)
+                                        while (active) {
+                                            val elapsed = System.currentTimeMillis() - startTime
+                                            val fraction = (elapsed.toFloat() / HOLD_TO_SETTINGS_MS).coerceIn(0f, 1f)
+                                            holdProgress = fraction
+                                            if (fraction >= 1f) {
+                                                active = false
+                                                holdProgress = 0f
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                viewModel.openOverlay(LauncherOverlay.Settings)
+                                                break
+                                            }
+                                            delay(16L)
+                                        }
+                                    }
 
-                            if (!isCompactHeight) {
-                                Spacer(modifier = Modifier.height(2.dp))
+                                    try {
+                                        while (active) {
+                                            val event = awaitPointerEvent(PointerEventPass.Main)
+                                            val change = event.changes.firstOrNull { it.id == down.id }
+                                            if (change == null || !change.pressed) {
+                                                break
+                                            }
+                                            if ((change.position - startPos).getDistance() > touchSlop) {
+                                                break
+                                            }
+                                        }
+                                    } finally {
+                                        active = false
+                                        holdJob.cancel()
+                                        holdProgress = 0f
+                                    }
+                                }
                             }
-
-                            ConsoleCardRail(
-                                apps = state.shelfApps,
-                                focusedApp = state.focusedApp,
-                                focusedActionTile = focusedActionTile,
-                                isShelfActive = homeFocusZone == HomeFocusZone.SHELF,
-                                showAppNames = state.settings.showAppNamesOnShelf,
-                                isCompactHeight = isCompactHeight,
-                                getCachedIcon = viewModel::getCachedIcon,
-                                loadIcon = viewModel::loadIcon,
-                                onFocusApp = {
-                                    homeFocusZone = HomeFocusZone.SHELF
-                                    focusedActionTile = null
-                                    viewModel.focusApp(it.packageName)
-                                },
-                                onLaunchApp = viewModel::launchApp,
-                                onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
-                                onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
-                                onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) }
-                            )
-                        }
-
+                    ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .padding(bottom = if (isCompactHeight) 10.dp else 16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            ConsoleHeroStage(
-                                activeMenuTitle = state.activeMenu.title,
-                                focusedApp = state.focusedApp,
-                                totalAppsCount = state.allApps.size,
-                                telemetry = state.telemetry,
-                                isCompactHeight = isCompactHeight,
-                                heroFocusRequester = heroFocusRequester,
-                                getCachedIcon = viewModel::getCachedIcon,
-                                loadIcon = viewModel::loadIcon,
-                                onLaunchApp = viewModel::launchApp,
-                                onOpenOptions = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
-                                onSetDefaultLauncher = viewModel::openDefaultLauncherChooser,
-                                onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
-                                onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) }
-                            )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                ConsoleTopBar(
+                                    menus = state.menus,
+                                    activeMenu = state.activeMenu,
+                                    telemetry = state.telemetry,
+                                    isCompactHeight = isCompactHeight,
+                                    firstTabFocusRequester = firstTabFocusRequester,
+                                    onSelectMenu = { menuId ->
+                                        homeFocusZone = HomeFocusZone.SHELF
+                                        focusedActionTile = null
+                                        viewModel.selectMenu(menuId)
+                                    },
+                                    onLongPressCustomMenu = {
+                                        viewModel.playConfirmSound()
+                                        editingMenu = it
+                                    },
+                                    onAddManualMenu = {
+                                        viewModel.playConfirmSound()
+                                        showAddMenuDialog = true
+                                    },
+                                    onOpenSettings = { viewModel.openOverlay(LauncherOverlay.Settings) }
+                                )
 
-                            if (isControllerConnected) {
-                                Row(
-                                    modifier = Modifier
-                                        .padding(horizontal = 20.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color.White.copy(alpha = 0.08f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
-                                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                if (!isCompactHeight) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                }
+
+                                Box(
+                                    modifier = Modifier.graphicsLayer {
+                                        translationX = railSlideX.value
+                                    }
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.SportsEsports,
-                                        contentDescription = null,
-                                        tint = ConsoleIceCyan,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.controller_hint_bar),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ConsoleTextSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                    ConsoleCardRail(
+                                        apps = state.shelfApps,
+                                        focusedApp = state.focusedApp,
+                                        focusedActionTile = focusedActionTile,
+                                        isShelfActive = homeFocusZone == HomeFocusZone.SHELF,
+                                        showAppNames = state.settings.showAppNamesOnShelf,
+                                        isCompactHeight = isCompactHeight,
+                                        getCachedIcon = viewModel::getCachedIcon,
+                                        loadIcon = viewModel::loadIcon,
+                                        onFocusApp = {
+                                            homeFocusZone = HomeFocusZone.SHELF
+                                            focusedActionTile = null
+                                            viewModel.focusApp(it.packageName)
+                                        },
+                                        onFocusActionTile = { tile ->
+                                            homeFocusZone = HomeFocusZone.SHELF
+                                            if (focusedActionTile != tile) {
+                                                focusedActionTile = tile
+                                                viewModel.playNavSound()
+                                            }
+                                        },
+                                        onLaunchApp = viewModel::launchApp,
+                                        onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
+                                        onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
+                                        onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) }
                                     )
                                 }
                             }
-                        }
-                    }
 
-                    // Visual feedback pill when touching and holding the page to open Settings
-                    AnimatedVisibility(
-                        visible = holdProgress > 0.05f,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(horizontal = 20.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(ConsoleSurfaceElevated.copy(alpha = 0.92f))
-                                .border(1.dp, ConsoleIceCyan.copy(alpha = 0.65f), RoundedCornerShape(50))
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                progress = { holdProgress },
-                                color = ConsoleIceCyan,
-                                trackColor = Color.White.copy(alpha = 0.16f),
-                                strokeWidth = 2.5.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.hold_progress_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ConsoleTextPrimary
-                            )
-                        }
-                    }
-                }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        translationY = heroSlideY.value
+                                    },
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ConsoleHeroStage(
+                                    activeMenuTitle = state.activeMenu.title,
+                                    focusedApp = state.focusedApp,
+                                    totalAppsCount = state.allApps.size,
+                                    telemetry = state.telemetry,
+                                    isCompactHeight = isCompactHeight,
+                                    heroFocusRequester = heroFocusRequester,
+                                    getCachedIcon = viewModel::getCachedIcon,
+                                    loadIcon = viewModel::loadIcon,
+                                    onLaunchApp = viewModel::launchApp,
+                                    onOpenOptions = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
+                                    onSetDefaultLauncher = viewModel::openDefaultLauncherChooser,
+                                    onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
+                                    onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) }
+                                )
 
-                // Dialogs for creating & managing manual top menus
-                if (showAddMenuDialog) {
-                    AddManualMenuDialog(
-                        onConfirm = viewModel::addCustomMenu,
-                        onDismiss = { showAddMenuDialog = false }
-                    )
-                }
-
-                val menuToEdit = editingMenu
-                if (menuToEdit != null) {
-                    EditManualMenuDialog(
-                        menu = menuToEdit,
-                        onRename = { newTitle -> viewModel.renameCustomMenu(menuToEdit.id, newTitle) },
-                        onDelete = { viewModel.deleteCustomMenu(menuToEdit.id) },
-                        onDismiss = { editingMenu = null }
-                    )
-                }
-
-                // Animated Overlays (AddToMenu, Library + Search, Control Center, Settings)
-                AnimatedVisibility(
-                    visible = activeOverlay is LauncherOverlay.AddToMenu,
-                    enter = fadeIn() + slideInVertically { it / 12 },
-                    exit = fadeOut() + slideOutVertically { it / 12 }
-                ) {
-                    AddToHomeOverlay(
-                        activeMenuTitle = state.activeMenu.title,
-                        allApps = state.allApps,
-                        getCachedIcon = viewModel::getCachedIcon,
-                        loadIcon = viewModel::loadIcon,
-                        onToggleAppInMenu = viewModel::toggleAppInActiveMenu,
-                        onClose = viewModel::closeOverlay
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = activeOverlay is LauncherOverlay.Library,
-                    enter = fadeIn() + slideInVertically { it / 12 },
-                    exit = fadeOut() + slideOutVertically { it / 12 }
-                ) {
-                    ConsoleLibraryOverlay(
-                        allApps = state.allApps,
-                        filter = libraryFilter,
-                        searchQuery = librarySearchQuery,
-                        getCachedIcon = viewModel::getCachedIcon,
-                        loadIcon = viewModel::loadIcon,
-                        onSelectFilter = viewModel::selectLibraryFilter,
-                        onSearchQueryChange = viewModel::updateLibrarySearchQuery,
-                        onLaunchApp = viewModel::launchApp,
-                        onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
-                        onUnhideApp = { viewModel.setAppHidden(it, hidden = false) },
-                        onClose = viewModel::closeOverlay
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = activeOverlay is LauncherOverlay.ControlCenter,
-                    enter = fadeIn() + slideInVertically { it / 10 },
-                    exit = fadeOut() + slideOutVertically { it / 10 }
-                ) {
-                    ConsoleControlCenterOverlay(
-                        telemetry = state.telemetry,
-                        totalAppsCount = state.allApps.size,
-                        orientationMode = state.settings.orientationMode,
-                        onToggleLandscapeMode = {
-                            val next = if (state.settings.orientationMode == OrientationMode.LANDSCAPE) {
-                                OrientationMode.AUTO
-                            } else {
-                                OrientationMode.LANDSCAPE
+                                if (isControllerConnected) {
+                                    Row(
+                                        modifier = Modifier
+                                            .padding(horizontal = 20.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SportsEsports,
+                                            contentDescription = null,
+                                            tint = ConsoleIceCyan,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.controller_hint_bar),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ConsoleTextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
-                            viewModel.updateOrientationMode(next)
-                        },
-                        onOpenSystemSetting = viewModel::openSystemSetting,
-                        onSetDefaultLauncher = viewModel::openDefaultLauncherChooser,
-                        onClose = viewModel::closeOverlay
-                    )
-                }
+                        }
 
-                AnimatedVisibility(
-                    visible = activeOverlay is LauncherOverlay.Settings,
-                    enter = fadeIn() + slideInVertically { it / 10 },
-                    exit = fadeOut() + slideOutVertically { it / 10 }
-                ) {
-                    ConsoleSettingsOverlay(
-                        settings = state.settings,
-                        hiddenCount = state.allApps.count { it.isHidden },
-                        onSelectOrientationMode = viewModel::updateOrientationMode,
-                        onSelectBackdropStyle = viewModel::updateBackdropStyle,
-                        onCustomWallpaperPicked = viewModel::updateCustomWallpaper,
-                        onToggleDynamicGlow = viewModel::setDynamicAccentGlow,
-                        onToggleShowNames = viewModel::setShowAppNamesOnShelf,
-                        onClearHiddenApps = viewModel::clearAllHidden,
-                        onSetDefaultLauncher = viewModel::openDefaultLauncherChooser,
-                        onClose = viewModel::closeOverlay
-                    )
-                }
+                        // Visual feedback pill when touching and holding the page to open Settings
+                        AnimatedVisibility(
+                            visible = holdProgress > 0.05f,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = 20.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(ConsoleSurfaceElevated.copy(alpha = 0.92f))
+                                    .border(1.dp, ConsoleIceCyan.copy(alpha = 0.65f), RoundedCornerShape(50))
+                                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    progress = { holdProgress },
+                                    color = ConsoleIceCyan,
+                                    trackColor = Color.White.copy(alpha = 0.16f),
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.hold_progress_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ConsoleTextPrimary
+                                )
+                            }
+                        }
+                    }
 
-                val optionsOverlay = activeOverlay as? LauncherOverlay.AppOptions
-                if (optionsOverlay != null) {
-                    AppOptionsSheet(
-                        app = optionsOverlay.app,
-                        activeMenuTitle = state.activeMenu.title,
-                        onToggleInMenu = { viewModel.toggleAppInActiveMenu(optionsOverlay.app) },
-                        onTogglePin = { viewModel.togglePin(optionsOverlay.app) },
-                        onSetCategory = { cat -> viewModel.setAppCategory(optionsOverlay.app, cat) },
-                        onToggleHide = {
-                            viewModel.setAppHidden(optionsOverlay.app, !optionsOverlay.app.isHidden)
-                        },
-                        onOpenAppInfo = { viewModel.openAppInfo(optionsOverlay.app.packageName) },
-                        onDismiss = viewModel::closeOverlay
-                    )
+                    // Dialogs for creating & managing manual top menus
+                    if (showAddMenuDialog) {
+                        AddManualMenuDialog(
+                            onConfirm = viewModel::addCustomMenu,
+                            onDismiss = { showAddMenuDialog = false }
+                        )
+                    }
+
+                    val menuToEdit = editingMenu
+                    if (menuToEdit != null) {
+                        EditManualMenuDialog(
+                            menu = menuToEdit,
+                            onRename = { newTitle -> viewModel.renameCustomMenu(menuToEdit.id, newTitle) },
+                            onDelete = { viewModel.deleteCustomMenu(menuToEdit.id) },
+                            onDismiss = { editingMenu = null }
+                        )
+                    }
+
+                    // Animated Overlays (AddToMenu, Library + compact search toggle, Settings)
+                    AnimatedVisibility(
+                        visible = activeOverlay is LauncherOverlay.AddToMenu,
+                        enter = fadeIn() + slideInVertically { it / 12 },
+                        exit = fadeOut() + slideOutVertically { it / 12 }
+                    ) {
+                        AddToHomeOverlay(
+                            activeMenuTitle = state.activeMenu.title,
+                            allApps = state.allApps,
+                            getCachedIcon = viewModel::getCachedIcon,
+                            loadIcon = viewModel::loadIcon,
+                            onToggleAppInMenu = viewModel::toggleAppInActiveMenu,
+                            onClose = viewModel::closeOverlay
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = activeOverlay is LauncherOverlay.Library,
+                        enter = fadeIn() + slideInVertically { it / 12 },
+                        exit = fadeOut() + slideOutVertically { it / 12 }
+                    ) {
+                        ConsoleLibraryOverlay(
+                            allApps = state.allApps,
+                            filter = libraryFilter,
+                            searchQuery = librarySearchQuery,
+                            getCachedIcon = viewModel::getCachedIcon,
+                            loadIcon = viewModel::loadIcon,
+                            onSelectFilter = viewModel::selectLibraryFilter,
+                            onSearchQueryChange = viewModel::updateLibrarySearchQuery,
+                            onLaunchApp = viewModel::launchApp,
+                            onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
+                            onUnhideApp = { viewModel.setAppHidden(it, hidden = false) },
+                            onClose = viewModel::closeOverlay
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = activeOverlay is LauncherOverlay.Settings,
+                        enter = fadeIn() + slideInVertically { it / 10 },
+                        exit = fadeOut() + slideOutVertically { it / 10 }
+                    ) {
+                        ConsoleSettingsOverlay(
+                            settings = state.settings,
+                            hiddenCount = state.allApps.count { it.isHidden },
+                            onSelectOrientationMode = viewModel::updateOrientationMode,
+                            onSelectBackdropStyle = viewModel::updateBackdropStyle,
+                            onCustomWallpaperPicked = viewModel::updateCustomWallpaper,
+                            onTogglePs5Sound = viewModel::setPs5SoundEnabled,
+                            onToggleDynamicGlow = viewModel::setDynamicAccentGlow,
+                            onToggleShowNames = viewModel::setShowAppNamesOnShelf,
+                            onClearHiddenApps = viewModel::clearAllHidden,
+                            onSetDefaultLauncher = viewModel::openDefaultLauncherChooser,
+                            onClose = viewModel::closeOverlay
+                        )
+                    }
+
+                    val optionsOverlay = activeOverlay as? LauncherOverlay.AppOptions
+                    if (optionsOverlay != null) {
+                        AppOptionsSheet(
+                            app = optionsOverlay.app,
+                            activeMenuTitle = state.activeMenu.title,
+                            onToggleInMenu = { viewModel.toggleAppInActiveMenu(optionsOverlay.app) },
+                            onTogglePin = { viewModel.togglePin(optionsOverlay.app) },
+                            onSetCategory = { cat -> viewModel.setAppCategory(optionsOverlay.app, cat) },
+                            onToggleHide = {
+                                viewModel.setAppHidden(optionsOverlay.app, !optionsOverlay.app.isHidden)
+                            },
+                            onOpenAppInfo = { viewModel.openAppInfo(optionsOverlay.app.packageName) },
+                            onDismiss = viewModel::closeOverlay
+                        )
+                    }
                 }
             }
         }

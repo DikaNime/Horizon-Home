@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -51,6 +52,8 @@ class LauncherPreferencesStore(private val context: Context) {
         val DYNAMIC_ACCENT_GLOW = booleanPreferencesKey("dynamic_accent_glow")
         val SHOW_APP_NAMES = booleanPreferencesKey("show_app_names_on_shelf")
         val PS5_SOUND_ENABLED = booleanPreferencesKey("ps5_sound_enabled")
+        val SOUND_VOLUME = floatPreferencesKey("sound_volume")
+        val FULLSCREEN_MODE = booleanPreferencesKey("fullscreen_mode")
         val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
         val ORIENTATION_MODE = stringPreferencesKey("orientation_mode")
     }
@@ -122,6 +125,8 @@ class LauncherPreferencesStore(private val context: Context) {
                 dynamicAccentGlow = prefs[Keys.DYNAMIC_ACCENT_GLOW] ?: true,
                 showAppNamesOnShelf = prefs[Keys.SHOW_APP_NAMES] ?: true,
                 ps5SoundEnabled = prefs[Keys.PS5_SOUND_ENABLED] ?: true,
+                soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 0.72f).coerceIn(0f, 1f),
+                fullscreenMode = prefs[Keys.FULLSCREEN_MODE] ?: false,
                 orientationMode = orientation
             )
         )
@@ -275,6 +280,18 @@ class LauncherPreferencesStore(private val context: Context) {
     suspend fun setPs5SoundEnabled(enabled: Boolean) {
         context.launcherDataStore.edit { prefs ->
             prefs[Keys.PS5_SOUND_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setSoundVolume(volume: Float) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.SOUND_VOLUME] = volume.coerceIn(0f, 1f)
+        }
+    }
+
+    suspend fun setFullscreenMode(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.FULLSCREEN_MODE] = enabled
         }
     }
 

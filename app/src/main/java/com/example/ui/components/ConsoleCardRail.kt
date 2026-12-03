@@ -1,7 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -54,7 +56,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -76,6 +80,8 @@ import com.example.ui.theme.ConsoleTextPrimary
 import com.example.ui.theme.ConsoleTextSecondary
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
+
+private val Ps5EaseOut = CubicBezierEasing(0.20f, 0.90f, 0.25f, 1.0f)
 
 @Composable
 fun ConsoleCardRail(
@@ -130,7 +136,6 @@ fun ConsoleCardRail(
         }
     }
 
-    // Also record drag interactions as user scroll
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
             if (interaction is DragInteraction.Start) {
@@ -139,7 +144,7 @@ fun ConsoleCardRail(
         }
     }
 
-    // Single-owner settle listener: once finger swipe/fling stops, lock the left-most icon cleanly
+    // Single-owner settle listener: snaps cleanly to left notch-safe anchor with zero double jump
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
             .distinctUntilChanged()
@@ -170,7 +175,7 @@ fun ConsoleCardRail(
             }
     }
 
-    // PS5 Left-Lock Behavior for D-Pad, Stick, and Taps (skips duplicate scroll after touch settle)
+    // Smooth PS5 horizontal glide for D-Pad, Stick, and Taps
     LaunchedEffect(targetScrollIndex) {
         if (targetScrollIndex < 0) return@LaunchedEffect
         if (touchLockedTargetIndex == targetScrollIndex) {
@@ -188,9 +193,10 @@ fun ConsoleCardRail(
         }
     }
 
-    // Authentic PS5 proportions: focused tile expands fluidly while neighboring tiles remain compact
     val focusedTileSize = if (isCompactHeight) 74.dp else 88.dp
     val unfocusedTileSize = if (isCompactHeight) 48.dp else 56.dp
+    // Offset slightly further right + respect display cutout so notches never obscure the locked tile
+    val startLockPadding = 32.dp
 
     val selectedLabel = when (focusedActionTile) {
         ShelfActionTile.ADD_APP -> stringResource(R.string.add_app_to_home)
@@ -201,10 +207,11 @@ fun ConsoleCardRail(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .displayCutoutPadding()
             .focusProperties { canFocus = false }
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val endLockPadding = (maxWidth - focusedTileSize - 18.dp).coerceAtLeast(18.dp)
+            val endLockPadding = (maxWidth - focusedTileSize - startLockPadding).coerceAtLeast(24.dp)
             LazyRow(
                 state = listState,
                 flingBehavior = snapFlingBehavior,
@@ -212,7 +219,7 @@ fun ConsoleCardRail(
                     .fillMaxWidth()
                     .focusProperties { canFocus = false },
                 contentPadding = PaddingValues(
-                    start = 18.dp,
+                    start = startLockPadding,
                     end = endLockPadding,
                     top = if (isCompactHeight) 4.dp else 6.dp,
                     bottom = if (isCompactHeight) 4.dp else 6.dp
@@ -279,14 +286,13 @@ fun ConsoleCardRail(
             }
         }
 
-        // Smooth PS5-style selected title slide/fade directly below the locked-left shelf item
         if (showAppNames && !selectedLabel.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(2.dp))
             AnimatedContent(
                 targetState = selectedLabel,
                 transitionSpec = {
-                    (fadeIn(tween(150)) + slideInHorizontally(tween(150)) { 14 }) togetherWith
-                        fadeOut(tween(90))
+                    (fadeIn(tween(180)) + slideInHorizontally(tween(180, easing = Ps5EaseOut)) { 14 }) togetherWith
+                        fadeOut(tween(100))
                 },
                 label = "shelfSelectedLabel"
             ) { label ->
@@ -296,7 +302,7 @@ fun ConsoleCardRail(
                     color = ConsoleTextPrimary.copy(alpha = 0.94f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 20.dp)
+                    modifier = Modifier.padding(horizontal = startLockPadding)
                 )
             }
         }
@@ -316,21 +322,35 @@ private fun ConsoleAppTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    // Fluid PS5 growth/shrink animation (silky FastOutSlowInEasing, zero overlap)
+    // Synchronized PS5 ease-out growth/shrink so left/right transitions stay silky smooth
     val animatedSize by animateDpAsState(
         targetValue = if (isFocused) focusedTileSize else unfocusedTileSize,
-        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 220, easing = Ps5EaseOut),
         label = "ps5TileSize"
     )
     val ringAlpha by animateFloatAsState(
         targetValue = when {
             isFocused && isShelfActive -> 1f
-            isFocused -> 0.50f
+            isFocused -> 0.55f
             else -> 0f
         },
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = tween(durationMillis = 190, easing = Ps5EaseOut),
         label = "ps5RingAlpha"
     )
+
+    // Authentic PS5 specular sheen sweep ("animasi kilau") triggered cleanly whenever a tile locks in focus
+    val sheenProgress = remember { Animatable(-0.6f) }
+    LaunchedEffect(isFocused) {
+        if (isFocused) {
+            sheenProgress.snapTo(-0.55f)
+            sheenProgress.animateTo(
+                targetValue = 1.65f,
+                animationSpec = tween(durationMillis = 620, easing = Ps5EaseOut)
+            )
+        } else {
+            sheenProgress.snapTo(-0.6f)
+        }
+    }
 
     val accentColor = remember(app.accentColorArgb) { Color(app.accentColorArgb.toInt()) }
     val cardBackgroundBrush = remember(isFocused, accentColor) {
@@ -353,7 +373,6 @@ private fun ConsoleAppTile(
     val innerRadius = if (isFocused) 15.dp else 13.dp
     val ringGap = if (isFocused) 3.dp else 0.dp
 
-    // PS5 double-frame focus ring with smooth fade-in
     Box(
         modifier = Modifier
             .size(animatedSize)
@@ -377,6 +396,26 @@ private fun ConsoleAppTile(
                     Modifier
                 }
             )
+            .drawWithContent {
+                drawContent()
+                val p = sheenProgress.value
+                if (isFocused && p in -0.5f..1.6f) {
+                    val beamWidth = size.width * 0.55f
+                    val startX = p * size.width - beamWidth
+                    val sheenBrush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.42f),
+                            ConsoleIceCyan.copy(alpha = 0.18f),
+                            Color.Transparent
+                        ),
+                        start = Offset(startX, 0f),
+                        end = Offset(startX + beamWidth, size.height)
+                    )
+                    drawRect(brush = sheenBrush)
+                }
+            }
             .focusProperties { canFocus = false }
             .combinedClickable(
                 onClick = onClick,
@@ -429,18 +468,31 @@ private fun ConsoleActionEndTile(
 ) {
     val animatedSize by animateDpAsState(
         targetValue = if (isFocused) focusedTileSize else unfocusedTileSize,
-        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 220, easing = Ps5EaseOut),
         label = "ps5ActionTileSize"
     )
     val ringAlpha by animateFloatAsState(
         targetValue = when {
             isFocused && isShelfActive -> 1f
-            isFocused -> 0.50f
+            isFocused -> 0.55f
             else -> 0f
         },
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = tween(durationMillis = 190, easing = Ps5EaseOut),
         label = "ps5ActionRingAlpha"
     )
+
+    val sheenProgress = remember { Animatable(-0.6f) }
+    LaunchedEffect(isFocused) {
+        if (isFocused) {
+            sheenProgress.snapTo(-0.55f)
+            sheenProgress.animateTo(
+                targetValue = 1.65f,
+                animationSpec = tween(durationMillis = 620, easing = Ps5EaseOut)
+            )
+        } else {
+            sheenProgress.snapTo(-0.6f)
+        }
+    }
 
     val outerRadius = if (isFocused) 18.dp else 13.dp
     val innerRadius = if (isFocused) 15.dp else 13.dp
@@ -478,6 +530,25 @@ private fun ConsoleActionEndTile(
                     Modifier
                 }
             )
+            .drawWithContent {
+                drawContent()
+                val p = sheenProgress.value
+                if (isFocused && p in -0.5f..1.6f) {
+                    val beamWidth = size.width * 0.55f
+                    val startX = p * size.width - beamWidth
+                    val sheenBrush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.34f),
+                            ConsoleIceCyan.copy(alpha = 0.18f),
+                            Color.Transparent
+                        ),
+                        start = Offset(startX, 0f),
+                        end = Offset(startX + beamWidth, size.height)
+                    )
+                    drawRect(brush = sheenBrush)
+                }
+            }
             .focusProperties { canFocus = false }
             .combinedClickable(onClick = onClick),
         contentAlignment = Alignment.Center

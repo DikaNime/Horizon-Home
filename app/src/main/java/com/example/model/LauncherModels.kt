@@ -68,6 +68,8 @@ data class LauncherSettings(
     val dynamicAccentGlow: Boolean = true,
     val showAppNamesOnShelf: Boolean = true,
     val ps5SoundEnabled: Boolean = true,
+    val soundVolume: Float = 0.72f,
+    val fullscreenMode: Boolean = false,
     val orientationMode: OrientationMode = OrientationMode.AUTO
 )
 

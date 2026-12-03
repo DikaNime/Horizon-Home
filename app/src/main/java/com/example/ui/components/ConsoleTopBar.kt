@@ -11,18 +11,16 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -41,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -62,7 +61,7 @@ fun ConsoleTopBar(
     activeMenu: ConsoleMenu,
     telemetry: SystemTelemetry,
     isCompactHeight: Boolean,
-    firstTabFocusRequester: FocusRequester,
+    settingsFocusRequester: FocusRequester,
     onSelectMenu: (String) -> Unit,
     onLongPressCustomMenu: (ConsoleMenu) -> Unit,
     onAddManualMenu: () -> Unit,
@@ -72,23 +71,25 @@ fun ConsoleTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .displayCutoutPadding()
             .statusBarsPadding()
             .padding(
-                horizontal = 18.dp,
+                horizontal = 24.dp,
                 vertical = if (isCompactHeight) 4.dp else 8.dp
             ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Clean PS5-style typography tabs (Home + custom menus + subtle + Menu)
+        // Left: Clean borderless PS5 tabs (no underline, no focus border, pure L1/R1 switching) + "+" icon
         Row(
             modifier = Modifier
                 .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .horizontalScroll(rememberScrollState())
+                .focusProperties { canFocus = false },
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            menus.forEachIndexed { index, menu ->
+            menus.forEach { menu ->
                 ConsoleMenuTabItem(
                     label = menu.title,
                     selected = menu.id == activeMenu.id,
@@ -96,55 +97,34 @@ fun ConsoleTopBar(
                     onLongClick = if (!menu.isDefaultHome) {
                         { onLongPressCustomMenu(menu) }
                     } else null,
-                    modifier = Modifier
-                        .then(
-                            if (index == 0) Modifier.focusRequester(firstTabFocusRequester) else Modifier
-                        )
-                        .testTag("menu_tab_${menu.id}")
+                    modifier = Modifier.testTag("menu_tab_${menu.id}")
                 )
             }
 
-            val (addFocusSource, addFocused) = rememberConsoleFocusInteraction()
-            Row(
+            // Compact "+" only button (no "Menu" text)
+            Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (addFocused) Color.White.copy(alpha = 0.22f)
-                        else Color.White.copy(alpha = 0.08f)
-                    )
-                    .border(
-                        width = if (addFocused) 1.5.dp else 1.dp,
-                        color = if (addFocused) ConsoleIceCyan else Color.White.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(50)
-                    )
-                    .clickable(
-                        interactionSource = addFocusSource,
-                        indication = LocalIndication.current,
-                        onClick = onAddManualMenu
-                    )
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .focusProperties { canFocus = false }
+                    .clickable(onClick = onAddManualMenu)
                     .testTag("add_manual_menu_button"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = stringResource(R.string.add_manual_menu),
                     tint = ConsoleIceCyan,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = stringResource(R.string.add_manual_menu_short),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ConsoleTextSecondary
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(10.dp))
 
-        // Right: PS5-style Settings Gear Icon + Wi-Fi + Battery + Clock (Control Center removed)
+        // Right: Gear Settings icon + Network + Battery + Clock
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -163,6 +143,7 @@ fun ConsoleTopBar(
                         if (gearFocused) Modifier.border(1.5.dp, ConsoleIceCyan, CircleShape)
                         else Modifier
                     )
+                    .focusRequester(settingsFocusRequester)
                     .clickable(
                         interactionSource = gearFocusSource,
                         indication = LocalIndication.current,
@@ -233,29 +214,24 @@ private fun ConsoleMenuTabItem(
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    val (focusSource, isFocused) = rememberConsoleFocusInteraction()
     val textColor by animateColorAsState(
-        targetValue = if (selected || isFocused) ConsoleTextPrimary else ConsoleTextSecondary.copy(alpha = 0.62f),
-        animationSpec = tween(durationMillis = 120),
+        targetValue = if (selected) ConsoleTextPrimary else ConsoleTextSecondary.copy(alpha = 0.56f),
+        animationSpec = tween(durationMillis = 160),
         label = "tabColor"
     )
 
-    Column(
+    // Clean PS5 tab text without underline or border box; switched via L1/R1 on controller
+    Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(8.dp))
-            .then(
-                if (isFocused) Modifier.border(1.5.dp, ConsoleIceCyan, RoundedCornerShape(8.dp))
-                else Modifier
-            )
+            .clip(CircleShape)
+            .focusProperties { canFocus = false }
             .combinedClickable(
-                interactionSource = focusSource,
-                indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
@@ -265,14 +241,6 @@ private fun ConsoleMenuTabItem(
             color = textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Box(
-            modifier = Modifier
-                .width(if (selected) 16.dp else 0.dp)
-                .height(2.dp)
-                .clip(CircleShape)
-                .background(if (selected) ConsoleTextPrimary else Color.Transparent)
         )
     }
 }

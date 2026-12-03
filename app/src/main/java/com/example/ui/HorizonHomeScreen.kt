@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -102,6 +103,7 @@ private const val HOLD_TO_SETTINGS_MS = 1100L
 @Composable
 fun HorizonHomeScreen(
     viewModel: LauncherViewModel,
+    onFullscreenChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -117,7 +119,7 @@ fun HorizonHomeScreen(
     var homeFocusZone by remember { mutableStateOf(HomeFocusZone.SHELF) }
     var shouldPlayHomeReveal by remember { mutableStateOf(false) }
 
-    val firstTabFocusRequester = remember { FocusRequester() }
+    val settingsFocusRequester = remember { FocusRequester() }
     val heroFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val isControllerConnected = rememberIsControllerConnected()
@@ -158,6 +160,12 @@ fun HorizonHomeScreen(
         if (activity.requestedOrientation != target) {
             activity.requestedOrientation = target
         }
+    }
+
+    // Apply user's fullscreen mode (hides status bar + transient navigation bar)
+    val fullscreenMode = (uiState as? LauncherUiState.Ready)?.settings?.fullscreenMode ?: false
+    LaunchedEffect(fullscreenMode) {
+        onFullscreenChanged(fullscreenMode)
     }
 
     // Reset focus cleanly to the PS5 Shelf when overlays or dialogs close
@@ -319,7 +327,7 @@ fun HorizonHomeScreen(
                             Key.DirectionUp -> {
                                 homeFocusZone = HomeFocusZone.TOP_BAR
                                 viewModel.playNavSound()
-                                runCatching { firstTabFocusRequester.requestFocus() }
+                                runCatching { settingsFocusRequester.requestFocus() }
                                 true
                             }
                             Key.DirectionDown -> {
@@ -409,7 +417,9 @@ fun HorizonHomeScreen(
                         isCompactHeight = isCompactHeight,
                         getCachedIcon = viewModel::getCachedIcon,
                         loadIcon = viewModel::loadIcon,
-                        onStartPressed = {
+                        onPlayStepConfirm = viewModel::playConfirmSound,
+                        onOpenDefaultLauncher = viewModel::openDefaultLauncherChooser,
+                        onCompleteSetup = {
                             shouldPlayHomeReveal = true
                             viewModel.completeInitialSetup()
                         }
@@ -491,7 +501,7 @@ fun HorizonHomeScreen(
                                     activeMenu = state.activeMenu,
                                     telemetry = state.telemetry,
                                     isCompactHeight = isCompactHeight,
-                                    firstTabFocusRequester = firstTabFocusRequester,
+                                    settingsFocusRequester = settingsFocusRequester,
                                     onSelectMenu = { menuId ->
                                         homeFocusZone = HomeFocusZone.SHELF
                                         focusedActionTile = null
@@ -573,7 +583,8 @@ fun HorizonHomeScreen(
                                 if (isControllerConnected) {
                                     Row(
                                         modifier = Modifier
-                                            .padding(horizontal = 20.dp)
+                                            .displayCutoutPadding()
+                                            .padding(horizontal = 24.dp)
                                             .clip(RoundedCornerShape(50))
                                             .background(Color.White.copy(alpha = 0.08f))
                                             .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
@@ -699,6 +710,9 @@ fun HorizonHomeScreen(
                             onSelectBackdropStyle = viewModel::updateBackdropStyle,
                             onCustomWallpaperPicked = viewModel::updateCustomWallpaper,
                             onTogglePs5Sound = viewModel::setPs5SoundEnabled,
+                            onSoundVolumeChange = viewModel::setSoundVolume,
+                            onPreviewSound = viewModel::playConfirmSound,
+                            onToggleFullscreen = viewModel::setFullscreenMode,
                             onToggleDynamicGlow = viewModel::setDynamicAccentGlow,
                             onToggleShowNames = viewModel::setShowAppNamesOnShelf,
                             onClearHiddenApps = viewModel::clearAllHidden,

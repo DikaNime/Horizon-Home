@@ -1,9 +1,15 @@
 package com.example.ui.overlays
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,11 +31,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -36,30 +47,41 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Theaters
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.example.R
 import com.example.model.AppCategory
 import com.example.model.BackdropStyle
@@ -74,6 +96,8 @@ import com.example.ui.theme.ConsoleSurfaceElevated
 import com.example.ui.theme.ConsoleTextPrimary
 import com.example.ui.theme.ConsoleTextSecondary
 
+private const val DONATION_EMAIL = "dikanimestudio@gmail.com"
+
 @Composable
 fun ConsoleSettingsOverlay(
     settings: LauncherSettings,
@@ -82,13 +106,26 @@ fun ConsoleSettingsOverlay(
     onSelectBackdropStyle: (BackdropStyle) -> Unit,
     onCustomWallpaperPicked: (String?) -> Unit,
     onTogglePs5Sound: (Boolean) -> Unit,
+    onSoundVolumeChange: (Float) -> Unit,
+    onPreviewSound: () -> Unit,
+    onToggleFullscreen: (Boolean) -> Unit,
     onToggleDynamicGlow: (Boolean) -> Unit,
     onToggleShowNames: (Boolean) -> Unit,
     onClearHiddenApps: () -> Unit,
     onSetDefaultLauncher: () -> Unit,
     onClose: () -> Unit
 ) {
-    BackHandler(onBack = onClose)
+    val context = LocalContext.current
+    var showDonationDialog by remember { mutableStateOf(false) }
+    var copiedDonationEmail by remember { mutableStateOf(false) }
+
+    BackHandler(onBack = {
+        if (showDonationDialog) {
+            showDonationDialog = false
+        } else {
+            onClose()
+        }
+    })
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -104,6 +141,7 @@ fun ConsoleSettingsOverlay(
             .background(ConsoleObsidian.copy(alpha = 0.94f))
             .statusBarsPadding()
             .navigationBarsPadding()
+            .displayCutoutPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -151,6 +189,61 @@ fun ConsoleSettingsOverlay(
             onCheckedChange = onTogglePs5Sound,
             modifier = Modifier.testTag("settings_ps5_sound_switch")
         )
+
+        AnimatedVisibility(visible = settings.ps5SoundEnabled) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(ConsoleSurfaceElevated.copy(alpha = 0.78f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = null,
+                            tint = ConsoleIceCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.ps5_sound_volume_label),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = ConsoleTextPrimary
+                        )
+                    }
+                    Text(
+                        text = "${(settings.soundVolume * 100f).roundToInt()}%",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = ConsoleIceCyan
+                    )
+                }
+
+                Slider(
+                    value = settings.soundVolume,
+                    onValueChange = onSoundVolumeChange,
+                    onValueChangeFinished = onPreviewSound,
+                    valueRange = 0f..1f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = ConsoleIceCyan,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.18f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_sound_volume_slider")
+                )
+            }
+        }
 
         // Forced Portrait / Forced Landscape / Auto Orientation Selector
         Text(
@@ -220,6 +313,14 @@ fun ConsoleSettingsOverlay(
                     }
                 }
             }
+
+            SettingSwitchRow(
+                title = stringResource(R.string.fullscreen_title),
+                subtitle = stringResource(R.string.fullscreen_subtitle),
+                checked = settings.fullscreenMode,
+                onCheckedChange = onToggleFullscreen,
+                modifier = Modifier.testTag("settings_fullscreen_switch")
+            )
         }
 
         Text(
@@ -444,7 +545,148 @@ fun ConsoleSettingsOverlay(
             )
         }
 
+        Text(
+            text = stringResource(R.string.donation_section_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = ConsoleTextPrimary
+        )
+
+        val (donationFocusSource, donationFocused) = rememberConsoleFocusInteraction()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    if (donationFocused) ConsoleElectricBlue.copy(alpha = 0.34f)
+                    else ConsoleSurfaceElevated.copy(alpha = 0.84f)
+                )
+                .border(
+                    width = if (donationFocused) 2.dp else 1.dp,
+                    color = if (donationFocused) Color.White else ConsoleIceCyan.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                .clickable(
+                    interactionSource = donationFocusSource,
+                    indication = LocalIndication.current
+                ) {
+                    copiedDonationEmail = false
+                    showDonationDialog = true
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("settings_donation_button"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Favorite,
+                contentDescription = null,
+                tint = Color(0xFFFF6B8B),
+                modifier = Modifier.size(20.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.donation_button_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ConsoleTextPrimary
+                )
+                Text(
+                    text = stringResource(R.string.donation_button_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ConsoleTextSecondary
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(24.dp))
+    }
+
+    if (showDonationDialog) {
+        AlertDialog(
+            onDismissRequest = { showDonationDialog = false },
+            containerColor = ConsoleSurfaceElevated,
+            titleContentColor = ConsoleTextPrimary,
+            textContentColor = ConsoleTextSecondary,
+            title = {
+                Text(
+                    text = stringResource(R.string.donation_dialog_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = stringResource(R.string.donation_dialog_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ConsoleTextSecondary
+                    )
+
+                    Text(
+                        text = DONATION_EMAIL,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = ConsoleIceCyan,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ConsoleObsidian.copy(alpha = 0.65f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+
+                    if (copiedDonationEmail) {
+                        Text(
+                            text = stringResource(R.string.donation_copied_toast),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ConsoleIceCyan
+                        )
+                    }
+
+                    OptionSheetRow(
+                        icon = Icons.Rounded.ContentCopy,
+                        label = stringResource(R.string.donation_copy_email),
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("Donation Email", DONATION_EMAIL))
+                            copiedDonationEmail = true
+                        }
+                    )
+
+                    OptionSheetRow(
+                        icon = Icons.Rounded.Email,
+                        label = stringResource(R.string.donation_send_email),
+                        onClick = {
+                            val emailIntent = Intent(
+                                Intent.ACTION_SENDTO,
+                                Uri.parse("mailto:$DONATION_EMAIL?subject=${Uri.encode("Donasi Horizon Home")}")
+                            )
+                            runCatching { context.startActivity(emailIntent) }
+                        }
+                    )
+
+                    OptionSheetRow(
+                        icon = Icons.Rounded.Share,
+                        label = stringResource(R.string.donation_share_app),
+                        onClick = {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "Coba Horizon Home — Launcher Android modern bergaya PS5 dengan dukungan kontroler!"
+                                )
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(shareIntent, null)) }
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDonationDialog = false }) {
+                    Text(
+                        text = stringResource(R.string.cd_close),
+                        color = ConsoleIceCyan
+                    )
+                }
+            }
+        )
     }
 }
 

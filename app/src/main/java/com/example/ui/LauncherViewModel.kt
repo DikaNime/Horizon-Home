@@ -175,6 +175,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
         }
+
+        viewModelScope.launch {
+            uiState
+                .map { (it as? LauncherUiState.Ready)?.settings?.soundVolume }
+                .distinctUntilChanged()
+                .collect { volume ->
+                    if (volume != null) {
+                        soundEngine.volume = volume
+                    }
+                }
+        }
     }
 
     fun playNavSound() = soundEngine.playNavTick()
@@ -434,6 +445,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch {
             prefsStore.setPs5SoundEnabled(enabled)
+        }
+    }
+
+    fun setSoundVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        soundEngine.volume = clamped
+        viewModelScope.launch {
+            prefsStore.setSoundVolume(clamped)
+        }
+    }
+
+    fun setFullscreenMode(enabled: Boolean) {
+        soundEngine.playConfirm()
+        viewModelScope.launch {
+            prefsStore.setFullscreenMode(enabled)
         }
     }
 

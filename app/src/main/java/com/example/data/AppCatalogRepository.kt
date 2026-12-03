@@ -282,8 +282,8 @@ class AppCatalogRepository(
         }
         val transitionOptions = ActivityOptions.makeCustomAnimation(
             context,
-            android.R.anim.fade_in,
-            android.R.anim.fade_out
+            com.example.R.anim.app_launch_enter,
+            com.example.R.anim.app_launch_exit
         ).toBundle()
         return runCatching {
             context.startActivity(componentIntent, transitionOptions)

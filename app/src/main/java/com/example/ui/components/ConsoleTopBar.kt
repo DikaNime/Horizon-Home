@@ -73,18 +73,18 @@ fun ConsoleTopBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(
-                horizontal = 20.dp,
-                vertical = if (isCompactHeight) 4.dp else 12.dp
+                horizontal = 14.dp,
+                vertical = if (isCompactHeight) 2.dp else 6.dp
             ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Home tab + user-created manual menu tabs + "+" button to add a menu
+        // Left: Home tab + user-created manual menu tabs + "+" button
         Row(
             modifier = Modifier
                 .weight(1f)
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             menus.forEach { menu ->
@@ -106,46 +106,46 @@ fun ConsoleTopBar(
                     .background(Color.White.copy(alpha = 0.08f))
                     .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
                     .clickable(onClick = onAddManualMenu)
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
                     .testTag("add_manual_menu_button"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = stringResource(R.string.add_manual_menu),
                     tint = ConsoleIceCyan,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = stringResource(R.string.add_manual_menu_short),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = ConsoleTextSecondary
                 )
             }
         }
 
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(6.dp))
 
-        // Right: Search & Tappable System Status Pill (opens Control Center)
+        // Right: Compact Search & System Status Pill
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
                 onClick = onOpenSearch,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.08f))
-                    .size(40.dp)
                     .testTag("top_search_button")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = stringResource(R.string.cd_search),
                     tint = ConsoleTextPrimary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
 
@@ -156,9 +156,9 @@ fun ConsoleTopBar(
                     .background(Color.White.copy(alpha = 0.07f))
                     .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
                     .clickable(onClick = onOpenControlCenter)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("top_status_control_center"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -173,7 +173,7 @@ fun ConsoleTopBar(
                         stringResource(R.string.cd_wifi_offline)
                     },
                     tint = if (telemetry.isOnline) ConsoleIceCyan else ConsoleTextSecondary,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(13.dp)
                 )
 
                 Row(
@@ -188,18 +188,18 @@ fun ConsoleTopBar(
                         },
                         contentDescription = stringResource(R.string.cd_battery),
                         tint = if (telemetry.isCharging) ConsoleSuccess else ConsoleTextPrimary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = "${telemetry.batteryPercent}%",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = ConsoleTextSecondary
                     )
                 }
 
                 Text(
                     text = telemetry.currentTimeText,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = ConsoleTextPrimary
                 )
             }
@@ -225,28 +225,28 @@ private fun ConsoleMenuTabItem(
     Column(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.titleLarge.copy(
+            style = MaterialTheme.typography.titleMedium.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             ),
             color = textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Box(
             modifier = Modifier
-                .width(if (selected) 28.dp else 0.dp)
-                .height(3.dp)
+                .width(if (selected) 20.dp else 0.dp)
+                .height(2.5.dp)
                 .clip(RoundedCornerShape(50))
                 .background(if (selected) ConsoleTextPrimary else Color.Transparent)
         )

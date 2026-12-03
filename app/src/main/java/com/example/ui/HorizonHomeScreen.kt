@@ -220,7 +220,7 @@ fun HorizonHomeScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .navigationBarsPadding()
-                            .padding(bottom = if (isCompactHeight) 10.dp else 20.dp),
+                            .padding(bottom = if (isCompactHeight) 8.dp else 14.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -237,7 +237,7 @@ fun HorizonHomeScreen(
                             )
 
                             if (!isCompactHeight) {
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(2.dp))
                             }
 
                             ConsoleCardRail(
@@ -276,27 +276,27 @@ fun HorizonHomeScreen(
                         exit = fadeOut(),
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(horizontal = 24.dp)
+                            .padding(horizontal = 20.dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(ConsoleSurfaceElevated.copy(alpha = 0.92f))
                                 .border(1.dp, ConsoleIceCyan.copy(alpha = 0.65f), RoundedCornerShape(50))
-                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             CircularProgressIndicator(
                                 progress = { holdProgress },
                                 color = ConsoleIceCyan,
                                 trackColor = Color.White.copy(alpha = 0.16f),
-                                strokeWidth = 3.dp,
-                                modifier = Modifier.size(22.dp)
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = stringResource(R.string.hold_progress_label),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = ConsoleTextPrimary
                             )
                         }

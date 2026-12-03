@@ -187,10 +187,10 @@ fun AddToHomeOverlay(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 240.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                columns = GridCells.Adaptive(minSize = 200.dp),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(
@@ -201,7 +201,7 @@ fun AddToHomeOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(
                                 if (app.isInActiveMenu) ConsoleElectricBlue.copy(alpha = 0.26f)
                                 else ConsoleSurfaceElevated.copy(alpha = 0.78f)
@@ -209,19 +209,19 @@ fun AddToHomeOverlay(
                             .border(
                                 1.dp,
                                 if (app.isInActiveMenu) ConsoleIceCyan else Color.White.copy(alpha = 0.12f),
-                                RoundedCornerShape(18.dp)
+                                RoundedCornerShape(14.dp)
                             )
                             .clickable { onToggleAppInMenu(app) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
                             .testTag("pick_home_app_${app.packageName}"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         AppIconImage(
                             packageName = app.packageName,
                             contentDescription = app.label,
                             loadIcon = loadIcon,
-                            iconSize = 44.dp
+                            iconSize = 36.dp
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -233,13 +233,13 @@ fun AddToHomeOverlay(
                             )
                             Text(
                                 text = if (app.isInActiveMenu) "Ada di $activeMenuTitle" else "Ketuk untuk tambah",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (app.isInActiveMenu) ConsoleIceCyan else ConsoleTextSecondary
                             )
                         }
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (app.isInActiveMenu) ConsoleSuccess.copy(alpha = 0.24f)
@@ -251,7 +251,7 @@ fun AddToHomeOverlay(
                                 imageVector = if (app.isInActiveMenu) Icons.Rounded.Check else Icons.Rounded.Add,
                                 contentDescription = null,
                                 tint = if (app.isInActiveMenu) ConsoleSuccess else ConsoleTextPrimary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }

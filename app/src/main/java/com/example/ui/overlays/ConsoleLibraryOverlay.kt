@@ -177,10 +177,10 @@ fun ConsoleLibraryOverlay(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 100.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                columns = GridCells.Adaptive(minSize = 84.dp),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(
@@ -213,14 +213,14 @@ private fun LibraryAppGridItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(ConsoleSurfaceElevated.copy(alpha = 0.72f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(horizontal = 8.dp, vertical = 14.dp)
+            .padding(horizontal = 6.dp, vertical = 10.dp)
             .testTag("library_app_${app.packageName}")
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -228,7 +228,7 @@ private fun LibraryAppGridItem(
                 packageName = app.packageName,
                 contentDescription = app.label,
                 loadIcon = loadIcon,
-                iconSize = 52.dp
+                iconSize = 40.dp
             )
             if (app.isHidden) {
                 Box(
@@ -236,21 +236,21 @@ private fun LibraryAppGridItem(
                         .align(Alignment.BottomEnd)
                         .clip(CircleShape)
                         .background(ConsoleElectricBlue)
-                        .padding(4.dp)
+                        .padding(3.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Visibility,
                         contentDescription = stringResource(R.string.unhide_app),
                         tint = Color.White,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(10.dp)
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = app.label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
             color = ConsoleTextPrimary,
             maxLines = 2,
             textAlign = TextAlign.Center,

@@ -86,17 +86,17 @@ fun ConsoleCardRail(
         }
     }
 
-    val tileSize = if (isCompactHeight) 72.dp else 96.dp
-    val tileWidth = if (isCompactHeight) 82.dp else 104.dp
+    val tileSize = if (isCompactHeight) 58.dp else 72.dp
+    val tileWidth = if (isCompactHeight) 66.dp else 80.dp
 
     LazyRow(
         state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(
-            horizontal = 24.dp,
-            vertical = if (isCompactHeight) 6.dp else 12.dp
+            horizontal = 16.dp,
+            vertical = if (isCompactHeight) 4.dp else 8.dp
         ),
-        horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 14.dp else 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         itemsIndexed(
@@ -118,7 +118,6 @@ fun ConsoleCardRail(
             )
         }
 
-        // Manual "+ Tambah Aplikasi" tile
         item(key = "add_app_tile") {
             ConsoleActionEndTile(
                 icon = Icons.Rounded.Add,
@@ -133,7 +132,6 @@ fun ConsoleCardRail(
             )
         }
 
-        // Trailing App Library tile
         item(key = "library_end_tile") {
             ConsoleActionEndTile(
                 icon = Icons.Rounded.GridView,
@@ -163,7 +161,7 @@ private fun ConsoleAppTile(
     onLongClick: () -> Unit
 ) {
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.10f else 0.96f,
+        targetValue = if (isFocused) 1.08f else 0.96f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -175,6 +173,7 @@ private fun ConsoleAppTile(
         targetValue = if (isFocused) Color.White else Color.White.copy(alpha = 0.14f),
         label = "cardBorder"
     )
+    val cornerRadius = 17.dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -190,8 +189,8 @@ private fun ConsoleAppTile(
                 .then(
                     if (isFocused) {
                         Modifier.shadow(
-                            elevation = 20.dp,
-                            shape = RoundedCornerShape(22.dp),
+                            elevation = 16.dp,
+                            shape = RoundedCornerShape(cornerRadius),
                             ambientColor = accentColor,
                             spotColor = accentColor
                         )
@@ -199,7 +198,7 @@ private fun ConsoleAppTile(
                         Modifier
                     }
                 )
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(cornerRadius))
                 .background(
                     Brush.linearGradient(
                         colors = if (isFocused) {
@@ -216,7 +215,7 @@ private fun ConsoleAppTile(
                     )
                 )
                 .border(
-                    width = if (isFocused) 2.5.dp else 1.dp,
+                    width = if (isFocused) 2.dp else 1.dp,
                     brush = if (isFocused) {
                         Brush.linearGradient(
                             colors = listOf(Color.White, ConsoleIceCyan, Color.White)
@@ -224,7 +223,7 @@ private fun ConsoleAppTile(
                     } else {
                         Brush.linearGradient(colors = listOf(borderColor, borderColor))
                     },
-                    shape = RoundedCornerShape(22.dp)
+                    shape = RoundedCornerShape(cornerRadius)
                 )
                 .combinedClickable(
                     onClick = onClick,
@@ -236,15 +235,15 @@ private fun ConsoleAppTile(
                 packageName = app.packageName,
                 contentDescription = app.label,
                 loadIcon = loadIcon,
-                iconSize = tileSize * 0.58f
+                iconSize = tileSize * 0.56f
             )
 
             if (app.isPinned) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(18.dp)
+                        .padding(5.dp)
+                        .size(16.dp)
                         .clip(CircleShape)
                         .background(ConsoleElectricBlue.copy(alpha = 0.92f)),
                     contentAlignment = Alignment.Center
@@ -253,17 +252,17 @@ private fun ConsoleAppTile(
                         imageVector = Icons.Rounded.PushPin,
                         contentDescription = stringResource(R.string.pinned_badge),
                         tint = Color.White,
-                        modifier = Modifier.size(11.dp)
+                        modifier = Modifier.size(9.dp)
                     )
                 }
             }
         }
 
         if (showName || isFocused) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = app.label,
-                style = MaterialTheme.typography.labelMedium.copy(
+                style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium
                 ),
                 color = if (isFocused) ConsoleTextPrimary else ConsoleTextSecondary.copy(alpha = 0.8f),
@@ -287,6 +286,7 @@ private fun ConsoleActionEndTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cornerRadius = 17.dp
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.width(tileWidth)
@@ -295,15 +295,15 @@ private fun ConsoleActionEndTile(
             modifier = Modifier
                 .size(tileSize)
                 .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(cornerRadius))
                 .background(
                     if (highlighted) ConsoleElectricBlue.copy(alpha = 0.25f)
                     else Color.White.copy(alpha = 0.08f)
                 )
                 .border(
-                    width = if (highlighted) 1.8.dp else 1.dp,
+                    width = if (highlighted) 1.5.dp else 1.dp,
                     color = if (highlighted) ConsoleIceCyan else Color.White.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(22.dp)
+                    shape = RoundedCornerShape(cornerRadius)
                 )
                 .combinedClickable(onClick = onClick),
             contentAlignment = Alignment.Center
@@ -312,15 +312,15 @@ private fun ConsoleActionEndTile(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = if (highlighted) ConsoleIceCyan else ConsoleTextPrimary,
-                modifier = Modifier.size(tileSize * 0.38f)
+                modifier = Modifier.size(tileSize * 0.36f)
             )
         }
 
         if (showName || highlighted) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = if (highlighted) ConsoleTextPrimary else ConsoleTextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -348,13 +348,13 @@ fun AppIconImage(
             contentScale = ContentScale.Fit,
             modifier = modifier
                 .size(iconSize)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(12.dp))
         )
     } else {
         Box(
             modifier = modifier
                 .size(iconSize)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(Color.White.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {

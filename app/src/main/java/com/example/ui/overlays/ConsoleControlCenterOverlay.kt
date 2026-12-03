@@ -234,21 +234,21 @@ private fun ControlInfoCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(ConsoleSurfaceElevated.copy(alpha = 0.82f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = title,
             tint = iconTint,
-            modifier = Modifier.size(26.dp)
+            modifier = Modifier.size(20.dp)
         )
         Text(
             text = title,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = ConsoleTextSecondary
         )
         Text(
@@ -270,7 +270,7 @@ private fun QuickTileButton(
     Row(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(
                 if (highlighted) ConsoleElectricBlue.copy(alpha = 0.30f)
                 else ConsoleSurfaceElevated.copy(alpha = 0.78f)
@@ -278,18 +278,18 @@ private fun QuickTileButton(
             .border(
                 1.dp,
                 if (highlighted) ConsoleIceCyan.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f),
-                RoundedCornerShape(20.dp)
+                RoundedCornerShape(14.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = if (highlighted) ConsoleIceCyan else ConsoleTextPrimary,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(18.dp)
         )
         Text(
             text = label,

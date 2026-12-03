@@ -111,8 +111,8 @@ fun ConsoleSettingsOverlay(
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -129,6 +129,7 @@ fun ConsoleSettingsOverlay(
                 onClick = onClose,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
+                    .size(36.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.12f))
                     .testTag("settings_close_button")
@@ -136,7 +137,8 @@ fun ConsoleSettingsOverlay(
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.cd_close),
-                    tint = ConsoleTextPrimary
+                    tint = ConsoleTextPrimary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -148,7 +150,7 @@ fun ConsoleSettingsOverlay(
             color = ConsoleTextPrimary
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val orientations = listOf(
                 Triple(OrientationMode.LANDSCAPE, R.string.orientation_landscape, Icons.Rounded.StayCurrentLandscape),
                 Triple(OrientationMode.AUTO, R.string.orientation_auto, Icons.Rounded.ScreenRotation),
@@ -160,7 +162,7 @@ fun ConsoleSettingsOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(
                             if (selected) ConsoleElectricBlue.copy(alpha = 0.28f)
                             else ConsoleSurfaceElevated.copy(alpha = 0.78f)
@@ -168,18 +170,19 @@ fun ConsoleSettingsOverlay(
                         .border(
                             1.dp,
                             if (selected) ConsoleIceCyan else Color.White.copy(alpha = 0.14f),
-                            RoundedCornerShape(18.dp)
+                            RoundedCornerShape(14.dp)
                         )
                         .clickable { onSelectOrientationMode(mode) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag("settings_orientation_${mode.name.lowercase()}"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (selected) ConsoleIceCyan else ConsoleTextSecondary
+                        tint = if (selected) ConsoleIceCyan else ConsoleTextSecondary,
+                        modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = stringResource(labelRes),
@@ -191,7 +194,8 @@ fun ConsoleSettingsOverlay(
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = ConsoleIceCyan
+                            tint = ConsoleIceCyan,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -204,7 +208,7 @@ fun ConsoleSettingsOverlay(
             color = ConsoleTextPrimary
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val themes = listOf(
                 BackdropStyle.HORIZON_BLUE to "Horizon Blue (Gelombang Konsol)",
                 BackdropStyle.MEDIA_AURORA to "Media Aurora (Cyan & Violet)",
@@ -216,7 +220,7 @@ fun ConsoleSettingsOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(
                             if (selected) ConsoleElectricBlue.copy(alpha = 0.28f)
                             else ConsoleSurfaceElevated.copy(alpha = 0.78f)
@@ -224,10 +228,10 @@ fun ConsoleSettingsOverlay(
                         .border(
                             1.dp,
                             if (selected) ConsoleIceCyan else Color.White.copy(alpha = 0.14f),
-                            RoundedCornerShape(18.dp)
+                            RoundedCornerShape(14.dp)
                         )
                         .clickable { onSelectBackdropStyle(style) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -240,7 +244,8 @@ fun ConsoleSettingsOverlay(
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = ConsoleIceCyan
+                            tint = ConsoleIceCyan,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -250,7 +255,7 @@ fun ConsoleSettingsOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         if (settings.backdropStyle == BackdropStyle.CUSTOM_PHOTO) {
                             ConsoleElectricBlue.copy(alpha = 0.28f)
@@ -262,22 +267,23 @@ fun ConsoleSettingsOverlay(
                         1.dp,
                         if (settings.backdropStyle == BackdropStyle.CUSTOM_PHOTO) ConsoleIceCyan
                         else Color.White.copy(alpha = 0.14f),
-                        RoundedCornerShape(18.dp)
+                        RoundedCornerShape(14.dp)
                     )
                     .clickable {
                         photoPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     }
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
                     .testTag("settings_pick_wallpaper"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PhotoLibrary,
                     contentDescription = null,
-                    tint = ConsoleIceCyan
+                    tint = ConsoleIceCyan,
+                    modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = "Pilih Wallpaper dari Galeri",
@@ -319,18 +325,19 @@ fun ConsoleSettingsOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(ConsoleSurfaceElevated.copy(alpha = 0.80f))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
                     .clickable(onClick = onClearHiddenApps)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Restore,
                     contentDescription = null,
-                    tint = ConsoleIceCyan
+                    tint = ConsoleIceCyan,
+                    modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = "Tampilkan $hiddenCount Aplikasi Tersembunyi",
@@ -344,18 +351,19 @@ fun ConsoleSettingsOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(ConsoleElectricBlue.copy(alpha = 0.25f))
-                .border(1.dp, ConsoleIceCyan.copy(alpha = 0.50f), RoundedCornerShape(18.dp))
+                .border(1.dp, ConsoleIceCyan.copy(alpha = 0.50f), RoundedCornerShape(14.dp))
                 .clickable(onClick = onSetDefaultLauncher)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Home,
                 contentDescription = null,
-                tint = ConsoleIceCyan
+                tint = ConsoleIceCyan,
+                modifier = Modifier.size(18.dp)
             )
             Text(
                 text = stringResource(R.string.action_set_default_launcher),
@@ -364,7 +372,7 @@ fun ConsoleSettingsOverlay(
             )
         }
 
-        Spacer(modifier = Modifier.height(72.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -378,13 +386,13 @@ private fun SettingSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(ConsoleSurfaceElevated.copy(alpha = 0.78f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -432,8 +440,8 @@ fun AppOptionsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = app.label,
@@ -445,7 +453,7 @@ fun AppOptionsSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = ConsoleTextSecondary
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             OptionSheetRow(
                 icon = if (app.isInActiveMenu) Icons.Rounded.RemoveCircleOutline else Icons.Rounded.AddCircleOutline,
@@ -512,7 +520,7 @@ fun AppOptionsSheet(
                 }
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -527,18 +535,18 @@ private fun OptionSheetRow(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = 0.06f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = ConsoleIceCyan,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(18.dp)
         )
         Text(
             text = label,

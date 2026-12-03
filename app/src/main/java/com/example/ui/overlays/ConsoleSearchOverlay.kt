@@ -174,8 +174,8 @@ fun ConsoleSearchOverlay(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(
@@ -186,20 +186,20 @@ fun ConsoleSearchOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(ConsoleSurfaceElevated.copy(alpha = 0.78f))
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
                             .clickable { onLaunchApp(app) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
                             .testTag("search_result_${app.packageName}"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         AppIconImage(
                             packageName = app.packageName,
                             contentDescription = app.label,
                             loadIcon = loadIcon,
-                            iconSize = 44.dp
+                            iconSize = 36.dp
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -211,7 +211,7 @@ fun ConsoleSearchOverlay(
                             )
                             Text(
                                 text = app.packageName,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = ConsoleTextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -220,7 +220,8 @@ fun ConsoleSearchOverlay(
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(R.string.action_launch_app),
-                            tint = ConsoleIceCyan
+                            tint = ConsoleIceCyan,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }

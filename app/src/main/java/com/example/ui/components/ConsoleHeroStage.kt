@@ -82,7 +82,7 @@ fun ConsoleHeroStage(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = 16.dp)
     ) {
         val isWide = maxWidth >= 560.dp
 
@@ -106,7 +106,7 @@ fun ConsoleHeroStage(
                 if (isWide) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.Bottom
                     ) {
                         HeroPrimaryPanel(
@@ -129,7 +129,7 @@ fun ConsoleHeroStage(
                 } else {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         HeroPrimaryPanel(
                             app = app,
@@ -158,20 +158,20 @@ private fun HeroPrimaryPanel(
     modifier: Modifier = Modifier
 ) {
     val accent = Color(app.accentColorArgb.toInt())
-    val badgeSize = if (isCompactHeight) 56.dp else 74.dp
+    val badgeSize = if (isCompactHeight) 42.dp else 52.dp
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 12.dp)
+        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 8.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
                     .size(badgeSize)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
@@ -180,22 +180,22 @@ private fun HeroPrimaryPanel(
                             )
                         )
                     )
-                    .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(18.dp)),
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 AppIconImage(
                     packageName = app.packageName,
                     contentDescription = app.label,
                     loadIcon = loadIcon,
-                    iconSize = badgeSize * 0.68f
+                    iconSize = badgeSize * 0.66f
                 )
             }
 
             Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CategoryBadge(category = app.category)
@@ -209,15 +209,15 @@ private fun HeroPrimaryPanel(
                                     ConsoleIceCyan.copy(alpha = 0.45f),
                                     RoundedCornerShape(50)
                                 )
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PushPin,
                                 contentDescription = null,
                                 tint = ConsoleIceCyan,
-                                modifier = Modifier.size(11.dp)
+                                modifier = Modifier.size(10.dp)
                             )
                             Text(
                                 text = stringResource(R.string.pinned_badge),
@@ -230,7 +230,7 @@ private fun HeroPrimaryPanel(
 
                 Text(
                     text = app.label,
-                    style = if (isCompactHeight) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displayLarge,
+                    style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                     color = ConsoleTextPrimary,
                     maxLines = if (isCompactHeight) 1 else 2,
                     overflow = TextOverflow.Ellipsis
@@ -242,7 +242,7 @@ private fun HeroPrimaryPanel(
             Text(
                 text = app.packageName,
                 style = MaterialTheme.typography.bodyMedium,
-                color = ConsoleTextSecondary.copy(alpha = 0.78f),
+                color = ConsoleTextSecondary.copy(alpha = 0.72f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -250,7 +250,7 @@ private fun HeroPrimaryPanel(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Button(
                 onClick = onLaunchApp,
@@ -260,19 +260,19 @@ private fun HeroPrimaryPanel(
                     contentColor = ConsoleObsidian
                 ),
                 contentPadding = PaddingValues(
-                    horizontal = if (isCompactHeight) 22.dp else 28.dp,
-                    vertical = if (isCompactHeight) 10.dp else 14.dp
+                    horizontal = if (isCompactHeight) 16.dp else 20.dp,
+                    vertical = 8.dp
                 ),
                 modifier = Modifier
-                    .height(if (isCompactHeight) 48.dp else 52.dp)
+                    .height(if (isCompactHeight) 38.dp else 42.dp)
                     .testTag("hero_launch_button")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = if (app.category == AppCategory.GAME) {
                         stringResource(R.string.action_launch_game)
@@ -287,7 +287,7 @@ private fun HeroPrimaryPanel(
                 onClick = onOpenOptions,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .size(if (isCompactHeight) 48.dp else 52.dp)
+                    .size(if (isCompactHeight) 38.dp else 42.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.14f))
                     .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
@@ -297,7 +297,7 @@ private fun HeroPrimaryPanel(
                     imageVector = Icons.Rounded.MoreHoriz,
                     contentDescription = stringResource(R.string.cd_app_options),
                     tint = ConsoleTextPrimary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -316,15 +316,15 @@ private fun CategoryBadge(category: AppCategory) {
             .clip(RoundedCornerShape(50))
             .background(Color.White.copy(alpha = 0.10f))
             .border(1.dp, tint.copy(alpha = 0.45f), RoundedCornerShape(50))
-            .padding(horizontal = 10.dp, vertical = 3.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(13.dp)
+            modifier = Modifier.size(11.dp)
         )
         Text(
             text = stringResource(labelRes),
@@ -345,11 +345,11 @@ private fun HeroTelemetryCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
-            .padding(if (isCompactHeight) 12.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+            .padding(if (isCompactHeight) 10.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             text = telemetry.currentDateText.ifBlank { "Horizon Console" },
@@ -365,22 +365,22 @@ private fun HeroTelemetryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(Color.White.copy(alpha = 0.10f))
                 .clickable(onClick = onOpenAddToHome)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Add,
                 contentDescription = null,
                 tint = ConsoleIceCyan,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
             Text(
                 text = stringResource(R.string.add_app_to_home),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 color = ConsoleTextPrimary
             )
         }
@@ -398,24 +398,24 @@ private fun DefaultLauncherBanner(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(ConsoleElectricBlue.copy(alpha = 0.22f))
-            .border(1.dp, ConsoleIceCyan.copy(alpha = 0.40f), RoundedCornerShape(16.dp))
+            .border(1.dp, ConsoleIceCyan.copy(alpha = 0.40f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("default_launcher_banner"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(
             imageVector = Icons.Rounded.Home,
             contentDescription = null,
             tint = ConsoleIceCyan,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(16.dp)
         )
         Text(
             text = stringResource(R.string.action_set_default_launcher),
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             color = ConsoleTextPrimary,
             modifier = Modifier.weight(1f)
         )
@@ -434,15 +434,15 @@ private fun EmptyHeroCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
-            .padding(if (isCompactHeight) 16.dp else 22.dp),
-        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 12.dp)
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+            .padding(if (isCompactHeight) 12.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 8.dp)
     ) {
         Text(
             text = "Halaman $activeMenuTitle Kosong",
-            style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+            style = if (isCompactHeight) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             color = ConsoleTextPrimary
         )
         Text(
@@ -453,7 +453,7 @@ private fun EmptyHeroCard(
             overflow = TextOverflow.Ellipsis
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Button(
@@ -463,38 +463,41 @@ private fun EmptyHeroCard(
                     containerColor = ConsoleTextPrimary,
                     contentColor = ConsoleObsidian
                 ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 modifier = Modifier
-                    .height(48.dp)
+                    .height(38.dp)
                     .testTag("empty_home_add_button")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(16.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = stringResource(R.string.add_app_to_home),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                 )
             }
 
             OutlinedButton(
                 onClick = onOpenLibrary,
                 shape = RoundedCornerShape(50),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 modifier = Modifier
-                    .height(48.dp)
+                    .height(38.dp)
                     .testTag("empty_home_library_button")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Apps,
                     contentDescription = null,
                     tint = ConsoleTextPrimary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(15.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = stringResource(R.string.action_library),
+                    style = MaterialTheme.typography.labelMedium,
                     color = ConsoleTextPrimary
                 )
             }

@@ -1,0 +1,367 @@
+package com.example.data
+
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.provider.Settings
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.drawable.toBitmap
+import com.example.model.AppCategory
+import com.example.model.InstalledApp
+import com.example.model.SystemTelemetry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+data class RawAppEntry(
+    val packageName: String,
+    val activityName: String,
+    val label: String,
+    val defaultCategory: AppCategory,
+    val isSystemApp: Boolean
+)
+
+class AppCatalogRepository(
+    private val context: Context,
+    private val prefsStore: LauncherPreferencesStore
+) {
+    private val packageManager: PackageManager = context.packageManager
+
+    // Bounded LRU cache keeps memory steady even on devices with 200+ installed apps
+    private val iconCache = LruCache<String, ImageBitmap>(80)
+    private val accentCache = ConcurrentHashMap<String, Long>()
+    private val accentFlow = MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    fun observeRawApps(): Flow<List<RawAppEntry>> = callbackFlow {
+        launch(Dispatchers.IO) {
+            trySend(loadRawApps())
+        }
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                launch(Dispatchers.IO) {
+                    val pkg = intent?.data?.schemeSpecificPart
+                    if (pkg != null) {
+                        iconCache.remove(pkg)
+                        accentCache.remove(pkg)
+                    }
+                    trySend(loadRawApps())
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
+
+        awaitClose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    fun observeAccentColors(): Flow<Map<String, Long>> = accentFlow
+
+    fun observeSystemTelemetry(): Flow<SystemTelemetry> = callbackFlow {
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val dateFormat = SimpleDateFormat("EEE, d MMM", Locale.forLanguageTag("id-ID"))
+
+        fun snapshot(): SystemTelemetry {
+            val batteryIntent = context.registerReceiver(
+                null,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            )
+            val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val percent = if (level >= 0 && scale > 0) (level * 100) / scale else 100
+            val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val activeNet = cm?.activeNetwork
+            val caps = if (activeNet != null) cm.getNetworkCapabilities(activeNet) else null
+            val isOnline = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            val isWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+
+            val now = Date()
+            return SystemTelemetry(
+                batteryPercent = percent.coerceIn(0, 100),
+                isCharging = charging,
+                isOnline = isOnline,
+                isWifi = isWifi,
+                isDefaultLauncher = isHorizonDefaultLauncher(),
+                currentTimeText = timeFormat.format(now),
+                currentDateText = dateFormat.format(now)
+            )
+        }
+
+        trySend(snapshot())
+
+        // Zero-polling system broadcast listener for battery & minute clock ticks
+        val systemReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                trySend(snapshot())
+            }
+        }
+        val sysFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        context.registerReceiver(systemReceiver, sysFilter)
+
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val networkCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                trySend(snapshot())
+            }
+
+            override fun onLost(network: Network) {
+                trySend(snapshot())
+            }
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                trySend(snapshot())
+            }
+        }
+        runCatching { cm?.registerDefaultNetworkCallback(networkCallback) }
+
+        awaitClose {
+            runCatching { context.unregisterReceiver(systemReceiver) }
+            runCatching { cm?.unregisterNetworkCallback(networkCallback) }
+        }
+    }.flowOn(Dispatchers.Default)
+
+    suspend fun getAppIcon(packageName: String): ImageBitmap? = withContext(Dispatchers.IO) {
+        iconCache.get(packageName)?.let { return@withContext it }
+        runCatching {
+            val drawable = packageManager.getApplicationIcon(packageName)
+            // 120x120 gives crisp icons at ~44% lower memory footprint than 160x160
+            val bitmap = drawable.toBitmap(width = 120, height = 120, config = Bitmap.Config.ARGB_8888)
+            val img = bitmap.asImageBitmap()
+            iconCache.put(packageName, img)
+            if (!accentCache.containsKey(packageName)) {
+                val accent = extractDominantAccent(bitmap)
+                accentCache[packageName] = accent
+                accentFlow.value = accentCache.toMap()
+            }
+            img
+        }.getOrNull()
+    }
+
+    fun getCachedAccent(packageName: String): Long = accentCache[packageName] ?: 0xFF2E7BFFL
+
+    fun launchApp(app: InstalledApp): Boolean {
+        val componentIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            component = ComponentName(app.packageName, app.activityName)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        }
+        val fallbackIntent = packageManager.getLaunchIntentForPackage(app.packageName)?.apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        }
+        return runCatching {
+            context.startActivity(componentIntent)
+            true
+        }.getOrElse {
+            if (fallbackIntent != null) {
+                runCatching {
+                    context.startActivity(fallbackIntent)
+                    true
+                }.getOrDefault(false)
+            } else {
+                false
+            }
+        }
+    }
+
+    fun openAppInfo(packageName: String) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun openHomeLauncherChooser() {
+        val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        runCatching { context.startActivity(intent) }
+            .onFailure {
+                val fallback = Intent(Settings.ACTION_SETTINGS).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                runCatching { context.startActivity(fallback) }
+            }
+    }
+
+    fun openSystemSetting(action: String) {
+        val intent = Intent(action).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun isHorizonDefaultLauncher(): Boolean {
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+        }
+        val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.resolveActivity(
+                intent,
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        }
+        return resolveInfo?.activityInfo?.packageName == context.packageName
+    }
+
+    private fun loadRawApps(): List<RawAppEntry> {
+        val mainIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val activities: List<ResolveInfo> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.queryIntentActivities(
+                mainIntent,
+                PackageManager.ResolveInfoFlags.of(0L)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.queryIntentActivities(mainIntent, 0)
+        }
+
+        val seenPackages = HashSet<String>()
+        return activities
+            .asSequence()
+            .filter { info ->
+                val pkg = info.activityInfo?.packageName ?: return@filter false
+                pkg != context.packageName && seenPackages.add(pkg)
+            }
+            .mapNotNull { info ->
+                val activityInfo = info.activityInfo ?: return@mapNotNull null
+                val pkg = activityInfo.packageName
+                val appInfo = activityInfo.applicationInfo
+                val label = info.loadLabel(packageManager).toString().trim()
+                    .takeIf { it.isNotEmpty() } ?: pkg
+                val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                RawAppEntry(
+                    packageName = pkg,
+                    activityName = activityInfo.name,
+                    label = label,
+                    defaultCategory = classifyApp(pkg, appInfo),
+                    isSystemApp = isSystem
+                )
+            }
+            .sortedBy { it.label.lowercase(Locale.getDefault()) }
+            .toList()
+    }
+
+    private fun classifyApp(packageName: String, appInfo: ApplicationInfo): AppCategory {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            when (appInfo.category) {
+                ApplicationInfo.CATEGORY_GAME -> return AppCategory.GAME
+                ApplicationInfo.CATEGORY_AUDIO,
+                ApplicationInfo.CATEGORY_VIDEO,
+                ApplicationInfo.CATEGORY_IMAGE,
+                ApplicationInfo.CATEGORY_NEWS,
+                ApplicationInfo.CATEGORY_SOCIAL -> return AppCategory.MEDIA
+            }
+        }
+
+        val pkg = packageName.lowercase(Locale.ROOT)
+        val gameKeywords = listOf(
+            "game", "minecraft", "roblox", "pubg", "mobile.legends", "genshin",
+            "freefire", "codm", "valorant", "steam", "epic", "retroarch", "ppsspp",
+            "dolphin", "aethersx", "chess", "puzzle", "clash", "brawl", "racing",
+            "arcade", "play.games"
+        )
+        if (gameKeywords.any { pkg.contains(it) }) return AppCategory.GAME
+
+        val mediaKeywords = listOf(
+            "youtube", "netflix", "spotify", "twitch", "disney", "amazon.avod",
+            "hbo", "vlc", "mxtech", "tiktok", "instagram", "music", "video",
+            "gallery", "photos", "podcast", "radio", "camera", "chrome",
+            "browser", "reddit", "whatsapp", "telegram", "discord"
+        )
+        if (mediaKeywords.any { pkg.contains(it) }) return AppCategory.MEDIA
+
+        return AppCategory.UTILITY
+    }
+
+    private fun extractDominantAccent(bitmap: Bitmap): Long {
+        var rSum = 0L
+        var gSum = 0L
+        var bSum = 0L
+        var count = 0L
+        val stepX = (bitmap.width / 8).coerceAtLeast(1)
+        val stepY = (bitmap.height / 8).coerceAtLeast(1)
+        val hsv = FloatArray(3)
+
+        var y = 0
+        while (y < bitmap.height) {
+            var x = 0
+            while (x < bitmap.width) {
+                val pixel = bitmap.getPixel(x, y)
+                val alpha = (pixel ushr 24) and 0xFF
+                if (alpha > 160) {
+                    ColorUtils.colorToHSL(pixel, hsv)
+                    if (hsv[1] > 0.22f && hsv[2] in 0.18f..0.82f) {
+                        rSum += (pixel ushr 16) and 0xFF
+                        gSum += (pixel ushr 8) and 0xFF
+                        bSum += pixel and 0xFF
+                        count++
+                    }
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+
+        if (count == 0L) return 0xFF2E7BFFL
+        val avgR = (rSum / count).toInt().coerceIn(0, 255)
+        val avgG = (gSum / count).toInt().coerceIn(0, 255)
+        val avgB = (bSum / count).toInt().coerceIn(0, 255)
+        val argb = (0xFF shl 24) or (avgR shl 16) or (avgG shl 8) or avgB
+        ColorUtils.colorToHSL(argb, hsv)
+        hsv[1] = hsv[1].coerceAtLeast(0.55f)
+        hsv[2] = hsv[2].coerceIn(0.42f, 0.62f)
+        return ColorUtils.HSLToColor(hsv).toLong() and 0xFFFFFFFFL
+    }
+}

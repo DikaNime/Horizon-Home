@@ -1,0 +1,96 @@
+package com.example.model
+
+import androidx.compose.runtime.Immutable
+
+enum class AppCategory {
+    GAME,
+    MEDIA,
+    UTILITY
+}
+
+enum class BackdropStyle {
+    HORIZON_BLUE,
+    MEDIA_AURORA,
+    PURE_OBSIDIAN,
+    CUSTOM_PHOTO
+}
+
+enum class OrientationMode {
+    AUTO,
+    LANDSCAPE,
+    PORTRAIT
+}
+
+enum class LibraryFilter {
+    ALL,
+    GAMES,
+    MEDIA,
+    HIDDEN
+}
+
+@Immutable
+data class ConsoleMenu(
+    val id: String,
+    val title: String,
+    val isDefaultHome: Boolean = false
+)
+
+@Immutable
+data class InstalledApp(
+    val packageName: String,
+    val activityName: String,
+    val label: String,
+    val category: AppCategory,
+    val accentColorArgb: Long,
+    val isInActiveMenu: Boolean = false,
+    val isPinned: Boolean = false,
+    val isHidden: Boolean = false,
+    val lastLaunchedAt: Long = 0L,
+    val isSystemApp: Boolean = false
+)
+
+@Immutable
+data class SystemTelemetry(
+    val batteryPercent: Int = 100,
+    val isCharging: Boolean = false,
+    val isOnline: Boolean = true,
+    val isWifi: Boolean = true,
+    val isDefaultLauncher: Boolean = false,
+    val currentTimeText: String = "12:00",
+    val currentDateText: String = ""
+)
+
+@Immutable
+data class LauncherSettings(
+    val backdropStyle: BackdropStyle = BackdropStyle.HORIZON_BLUE,
+    val customWallpaperUri: String? = null,
+    val particlesEnabled: Boolean = true,
+    val dynamicAccentGlow: Boolean = true,
+    val showAppNamesOnShelf: Boolean = true,
+    val orientationMode: OrientationMode = OrientationMode.AUTO
+)
+
+sealed interface LauncherOverlay {
+    data object None : LauncherOverlay
+    data object AddToMenu : LauncherOverlay
+    data object Library : LauncherOverlay
+    data object Search : LauncherOverlay
+    data object ControlCenter : LauncherOverlay
+    data object Settings : LauncherOverlay
+    data class AppOptions(val app: InstalledApp) : LauncherOverlay
+}
+
+sealed interface LauncherUiState {
+    data object Loading : LauncherUiState
+    @Immutable
+    data class Ready(
+        val menus: List<ConsoleMenu>,
+        val activeMenu: ConsoleMenu,
+        val allApps: List<InstalledApp>,
+        val shelfApps: List<InstalledApp>,
+        val focusedApp: InstalledApp?,
+        val telemetry: SystemTelemetry,
+        val settings: LauncherSettings
+    ) : LauncherUiState
+    data class Error(val message: String) : LauncherUiState
+}

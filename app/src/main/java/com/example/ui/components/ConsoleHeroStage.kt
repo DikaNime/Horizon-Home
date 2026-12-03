@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Theaters
@@ -37,7 +36,6 @@ import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -107,12 +105,12 @@ fun ConsoleHeroStage(
             AnimatedContent(
                 targetState = focusedApp,
                 transitionSpec = {
-                    fadeIn(tween(durationMillis = 100)) togetherWith fadeOut(tween(durationMillis = 70))
+                    fadeIn(tween(durationMillis = 130)) togetherWith fadeOut(tween(durationMillis = 80))
                 },
                 label = "heroContentTransition"
             ) { app ->
                 if (isWide) {
-                    // Authentic PS5 landscape layout: Title + Play pill bottom-left, Showcase card bottom-right
+                    // Authentic PS5 landscape layout: Title + borderless frosted Play pill bottom-left, Showcase card bottom-right
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -193,7 +191,7 @@ private fun HeroPrimaryPanel(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 8.dp)
+        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 10.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -211,8 +209,7 @@ private fun HeroPrimaryPanel(
                                     ConsoleSurfaceElevated.copy(alpha = 0.92f)
                                 )
                             )
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp)),
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     AppIconImage(
@@ -236,12 +233,7 @@ private fun HeroPrimaryPanel(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(ConsoleElectricBlue.copy(alpha = 0.28f))
-                                .border(
-                                    1.dp,
-                                    ConsoleIceCyan.copy(alpha = 0.45f),
-                                    RoundedCornerShape(50)
-                                )
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
@@ -271,80 +263,73 @@ private fun HeroPrimaryPanel(
                 Text(
                     text = subtitleText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ConsoleTextSecondary.copy(alpha = 0.85f),
+                    color = ConsoleTextSecondary.copy(alpha = 0.86f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        // PS5 Play pill + Circle Options button
+        // Authentic PS5 borderless frosted-glass Play pill + Circle Options button (no side lines)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val (playFocusSource, playFocused) = rememberConsoleFocusInteraction()
-            Button(
-                onClick = onLaunchApp,
-                interactionSource = playFocusSource,
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (playFocused) Color.White else Color.White.copy(alpha = 0.24f),
-                    contentColor = if (playFocused) ConsoleObsidian else ConsoleTextPrimary
-                ),
-                contentPadding = PaddingValues(
-                    horizontal = if (isCompactHeight) 22.dp else 28.dp,
-                    vertical = 8.dp
-                ),
+            Box(
                 modifier = Modifier
+                    .widthIn(min = if (isCompactHeight) 136.dp else 156.dp)
                     .height(if (isCompactHeight) 38.dp else 42.dp)
-                    .focusRequester(heroFocusRequester)
-                    .then(
-                        if (playFocused) Modifier.border(2.dp, ConsoleIceCyan, RoundedCornerShape(50))
-                        else Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (playFocused) Color.White
+                        else Color.White.copy(alpha = 0.16f)
                     )
-                    .testTag("hero_launch_button")
+                    .focusRequester(heroFocusRequester)
+                    .clickable(
+                        interactionSource = playFocusSource,
+                        indication = LocalIndication.current,
+                        onClick = onLaunchApp
+                    )
+                    .padding(horizontal = 24.dp)
+                    .testTag("hero_launch_button"),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = if (app.category == AppCategory.GAME) {
                         stringResource(R.string.action_launch_game)
                     } else {
-                        stringResource(R.string.action_launch_app)
+                        stringResource(R.string.action_launch_app_short)
                     },
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (playFocused) ConsoleObsidian else ConsoleTextPrimary,
+                    maxLines = 1
                 )
             }
 
             val (optFocusSource, optFocused) = rememberConsoleFocusInteraction()
-            IconButton(
-                onClick = onOpenOptions,
-                interactionSource = optFocusSource,
+            Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .size(if (isCompactHeight) 38.dp else 42.dp)
                     .clip(CircleShape)
                     .background(
-                        if (optFocused) Color.White.copy(alpha = 0.30f)
-                        else Color.White.copy(alpha = 0.16f)
+                        if (optFocused) Color.White
+                        else Color.White.copy(alpha = 0.14f)
                     )
-                    .border(
-                        width = if (optFocused) 2.dp else 1.dp,
-                        color = if (optFocused) Color.White else Color.White.copy(alpha = 0.25f),
-                        shape = CircleShape
+                    .clickable(
+                        interactionSource = optFocusSource,
+                        indication = LocalIndication.current,
+                        onClick = onOpenOptions
                     )
-                    .testTag("hero_options_button")
+                    .testTag("hero_options_button"),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreHoriz,
                     contentDescription = stringResource(R.string.cd_app_options),
-                    tint = ConsoleTextPrimary,
-                    modifier = Modifier.size(18.dp)
+                    tint = if (optFocused) ConsoleObsidian else ConsoleTextPrimary,
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }
@@ -355,7 +340,7 @@ private fun HeroPrimaryPanel(
     }
 }
 
-/** Right-side PS5 Showcase Card (mirrors the right-hand cover card + dark info strip on PS5). */
+/** Right-side PS5 Showcase Card (clean borderless frosted dark-glass card matching PS5 screenshot). */
 @Composable
 private fun HeroShowcaseTile(
     app: InstalledApp,
@@ -374,9 +359,8 @@ private fun HeroShowcaseTile(
     Column(
         modifier = Modifier
             .widthIn(max = cardWidth)
-            .clip(RoundedCornerShape(14.dp))
-            .background(ConsoleObsidian.copy(alpha = 0.84f))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(ConsoleObsidian.copy(alpha = 0.80f))
             .clickable(onClick = onLaunchApp)
     ) {
         Box(
@@ -416,7 +400,7 @@ private fun HeroShowcaseTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ConsoleObsidian.copy(alpha = 0.92f))
+                .background(ConsoleObsidian.copy(alpha = 0.90f))
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -464,7 +448,6 @@ private fun CategoryBadge(category: AppCategory) {
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(Color.White.copy(alpha = 0.10f))
-            .border(1.dp, tint.copy(alpha = 0.45f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -542,7 +525,6 @@ private fun EmptyHeroCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(ConsoleObsidian.copy(alpha = 0.72f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
             .padding(if (isCompactHeight) 12.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 8.dp)
     ) {

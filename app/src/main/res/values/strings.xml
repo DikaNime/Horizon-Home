@@ -5,6 +5,7 @@
     <string name="tab_all">Semua</string>
     <string name="action_launch_game">Mainkan</string>
     <string name="action_launch_app">Buka Aplikasi</string>
+    <string name="action_launch_app_short">Buka</string>
     <string name="action_options">Opsi</string>
     <string name="action_library">Pustaka Aplikasi</string>
     <string name="action_search">Cari Aplikasi</string>
@@ -49,4 +50,6 @@
     <string name="hold_for_settings_hint">Sentuh &amp; tahan layar beberapa detik untuk Pengaturan</string>
     <string name="hold_progress_label">Menahan untuk Pengaturan…</string>
     <string name="controller_hint_bar">D-Pad/Stik: Pilih • A: Buka • X: Opsi • Y: Pustaka • L1/R1: Menu • Start: Pengaturan</string>
+    <string name="launching_game_label">Memulai Game…</string>
+    <string name="launching_app_label">Membuka Aplikasi…</string>
 </resources>

@@ -19,7 +19,9 @@ import kotlin.math.abs
 class MainActivity : ComponentActivity() {
 
     private var activeMotionKey: Int? = null
+    private var motionPressedAt = 0L
     private var lastRepeatAt = 0L
+    private var isRepeating = false
     private var lastHardwareDpadAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,10 +39,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // Track physical DPAD key events so Hat axis doesn't double-fire on controllers that emit both
-        val isSynthetic = event.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0
+        val isSynthetic = (event.flags and KeyEvent.FLAG_SOFT_KEYBOARD) != 0
         if (!isSynthetic && isDpadKey(event.keyCode)) {
-            lastHardwareDpadAt = SystemClock.uptimeMillis()
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                lastHardwareDpadAt = SystemClock.uptimeMillis()
+                // Debounce accidental hardware bounce < 60ms if repeatCount == 0
+                if (event.repeatCount == 0 && activeMotionKey == event.keyCode) {
+                    return true
+                }
+            }
         }
         return super.dispatchKeyEvent(event)
     }
@@ -49,56 +56,82 @@ class MainActivity : ComponentActivity() {
         val isController = (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
             (ev.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
 
-        if (isController && ev.action == MotionEvent.ACTION_MOVE) {
+        if (!isController) {
+            return super.dispatchGenericMotionEvent(ev)
+        }
+
+        if (ev.action == MotionEvent.ACTION_MOVE) {
             val now = SystemClock.uptimeMillis()
             val hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X)
             val hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y)
             val stickX = ev.getAxisValue(MotionEvent.AXIS_X)
             val stickY = ev.getAxisValue(MotionEvent.AXIS_Y)
 
-            // Prefer D-Pad Hat if actively pressed, otherwise Left Analog Stick
             val hasHat = abs(hatX) >= 0.55f || abs(hatY) >= 0.55f
             val x = if (hasHat) hatX else stickX
             val y = if (hasHat) hatY else stickY
 
-            // Ignore Hat motion briefly if controller already emitted a physical DPAD key event
-            if (hasHat && now - lastHardwareDpadAt < 65L) {
+            // Ignore Hat axis briefly if controller already sent a physical DPAD key
+            if (hasHat && now - lastHardwareDpadAt < 90L) {
                 return true
             }
 
-            val nextKey = when {
-                abs(x) >= abs(y) && x >= 0.58f -> KeyEvent.KEYCODE_DPAD_RIGHT
-                abs(x) >= abs(y) && x <= -0.58f -> KeyEvent.KEYCODE_DPAD_LEFT
-                abs(y) > abs(x) && y >= 0.58f -> KeyEvent.KEYCODE_DPAD_DOWN
-                abs(y) > abs(x) && y <= -0.58f -> KeyEvent.KEYCODE_DPAD_UP
-                abs(x) < 0.25f && abs(y) < 0.25f -> null
+            val absX = abs(x)
+            val absY = abs(y)
+            val dominantMag = maxOf(absX, absY)
+
+            val candidateKey = when {
+                dominantMag >= 0.62f -> when {
+                    absX >= absY && x > 0f -> KeyEvent.KEYCODE_DPAD_RIGHT
+                    absX >= absY && x < 0f -> KeyEvent.KEYCODE_DPAD_LEFT
+                    y > 0f -> KeyEvent.KEYCODE_DPAD_DOWN
+                    else -> KeyEvent.KEYCODE_DPAD_UP
+                }
+                // Release promptly below 0.38f so thumb springback never triggers a second jump
+                dominantMag < 0.38f -> null
                 else -> activeMotionKey
             }
 
-            if (nextKey != null) {
+            if (candidateKey != null) {
                 val prevKey = activeMotionKey
-                if (prevKey != nextKey) {
+                if (prevKey != candidateKey) {
                     if (prevKey != null) {
                         sendSyntheticKey(KeyEvent.ACTION_UP, prevKey, ev.deviceId, now)
                     }
-                    activeMotionKey = nextKey
+                    activeMotionKey = candidateKey
+                    motionPressedAt = now
                     lastRepeatAt = now
-                    sendSyntheticKey(KeyEvent.ACTION_DOWN, nextKey, ev.deviceId, now)
-                } else if (now - lastRepeatAt >= 200L) {
-                    lastRepeatAt = now
-                    sendSyntheticKey(KeyEvent.ACTION_UP, nextKey, ev.deviceId, now)
-                    sendSyntheticKey(KeyEvent.ACTION_DOWN, nextKey, ev.deviceId, now)
+                    isRepeating = false
+                    sendSyntheticKey(KeyEvent.ACTION_DOWN, candidateKey, ev.deviceId, now)
+                } else {
+                    // Console-style repeat: wait 420ms before auto-repeating, then step every 165ms
+                    val threshold = if (isRepeating) 165L else 420L
+                    if (now - lastRepeatAt >= threshold) {
+                        lastRepeatAt = now
+                        isRepeating = true
+                        sendSyntheticKey(KeyEvent.ACTION_UP, candidateKey, ev.deviceId, now)
+                        sendSyntheticKey(KeyEvent.ACTION_DOWN, candidateKey, ev.deviceId, now)
+                    }
                 }
-                return true
             } else {
                 val prevKey = activeMotionKey
                 if (prevKey != null) {
                     activeMotionKey = null
+                    isRepeating = false
                     sendSyntheticKey(KeyEvent.ACTION_UP, prevKey, ev.deviceId, now)
                 }
             }
+        } else if (ev.action == MotionEvent.ACTION_CANCEL || ev.action == MotionEvent.ACTION_UP) {
+            val prevKey = activeMotionKey
+            if (prevKey != null) {
+                activeMotionKey = null
+                isRepeating = false
+                sendSyntheticKey(KeyEvent.ACTION_UP, prevKey, ev.deviceId, SystemClock.uptimeMillis())
+            }
         }
-        return super.dispatchGenericMotionEvent(ev)
+
+        // Always consume joystick/gamepad motion events so Android ViewRootImpl never double-fires DPAD keys
+        return true
     }
 
     private fun sendSyntheticKey(action: Int, keyCode: Int, deviceId: Int, time: Long) {

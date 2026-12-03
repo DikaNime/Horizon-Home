@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.app.ActivityManager
+import android.app.ActivityOptions
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
 import android.content.ComponentName
@@ -274,13 +275,18 @@ class AppCatalogRepository(
         val fallbackIntent = packageManager.getLaunchIntentForPackage(app.packageName)?.apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
         }
+        val transitionOptions = ActivityOptions.makeCustomAnimation(
+            context,
+            android.R.anim.fade_in,
+            android.R.anim.fade_out
+        ).toBundle()
         return runCatching {
-            context.startActivity(componentIntent)
+            context.startActivity(componentIntent, transitionOptions)
             true
         }.getOrElse {
             if (fallbackIntent != null) {
                 runCatching {
-                    context.startActivity(fallbackIntent)
+                    context.startActivity(fallbackIntent, transitionOptions)
                     true
                 }.getOrDefault(false)
             } else {

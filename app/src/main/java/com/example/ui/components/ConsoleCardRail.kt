@@ -1,5 +1,14 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -86,21 +95,20 @@ fun ConsoleCardRail(
         null -> focusedAppIndex
     }
 
-    // Only scroll when the newly selected item is near/beyond the viewport edge (prevents micro-stutter)
+    // Smooth PS5 shelf glide: keeps the selected item comfortably framed without jerky jumps
     LaunchedEffect(targetScrollIndex) {
         if (targetScrollIndex < 0) return@LaunchedEffect
         val layoutInfo = listState.layoutInfo
         val visible = layoutInfo.visibleItemsInfo
         val match = visible.firstOrNull { it.index == targetScrollIndex }
-        val needsScroll = match == null ||
-            match.offset < layoutInfo.viewportStartOffset ||
-            (match.offset + match.size) > layoutInfo.viewportEndOffset
-        if (needsScroll) {
+        val nearStartEdge = match != null && match.offset < layoutInfo.viewportStartOffset + 12
+        val nearEndEdge = match != null && (match.offset + match.size) > (layoutInfo.viewportEndOffset - 24)
+        if (match == null || nearStartEdge || nearEndEdge) {
             listState.animateScrollToItem(index = (targetScrollIndex - 1).coerceAtLeast(0))
         }
     }
 
-    // Authentic PS5 proportions: focused tile is clearly larger & top-aligned beside compact small tiles
+    // Authentic PS5 proportions: focused tile expands fluidly while neighboring tiles remain compact
     val focusedTileSize = if (isCompactHeight) 74.dp else 88.dp
     val unfocusedTileSize = if (isCompactHeight) 48.dp else 56.dp
 
@@ -137,7 +145,8 @@ fun ConsoleCardRail(
                     app = app,
                     isFocused = isFocused,
                     isShelfActive = isShelfActive,
-                    tileSize = if (isFocused) focusedTileSize else unfocusedTileSize,
+                    focusedTileSize = focusedTileSize,
+                    unfocusedTileSize = unfocusedTileSize,
                     getCachedIcon = getCachedIcon,
                     loadIcon = loadIcon,
                     onClick = {
@@ -152,7 +161,8 @@ fun ConsoleCardRail(
                 ConsoleActionEndTile(
                     icon = Icons.Rounded.Add,
                     contentDescription = stringResource(R.string.add_app_to_home),
-                    tileSize = if (isAddFocused) focusedTileSize else unfocusedTileSize,
+                    focusedTileSize = focusedTileSize,
+                    unfocusedTileSize = unfocusedTileSize,
                     isFocused = isAddFocused,
                     isShelfActive = isShelfActive,
                     highlighted = apps.isEmpty(),
@@ -166,7 +176,8 @@ fun ConsoleCardRail(
                 ConsoleActionEndTile(
                     icon = Icons.Rounded.GridView,
                     contentDescription = stringResource(R.string.cd_library),
-                    tileSize = if (isLibFocused) focusedTileSize else unfocusedTileSize,
+                    focusedTileSize = focusedTileSize,
+                    unfocusedTileSize = unfocusedTileSize,
                     isFocused = isLibFocused,
                     isShelfActive = isShelfActive,
                     highlighted = false,
@@ -176,17 +187,26 @@ fun ConsoleCardRail(
             }
         }
 
-        // Single clean PS5 selected app title underneath the shelf row (no clutter under small tiles)
+        // Smooth PS5-style selected title slide/fade directly below the shelf row
         if (showAppNames && !selectedLabel.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = selectedLabel,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                color = ConsoleTextPrimary.copy(alpha = 0.92f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 20.dp)
-            )
+            AnimatedContent(
+                targetState = selectedLabel,
+                transitionSpec = {
+                    (fadeIn(tween(150)) + slideInHorizontally(tween(150)) { 14 }) togetherWith
+                        fadeOut(tween(90))
+                },
+                label = "shelfSelectedLabel"
+            ) { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    color = ConsoleTextPrimary.copy(alpha = 0.94f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+            }
         }
     }
 }
@@ -197,12 +217,29 @@ private fun ConsoleAppTile(
     app: InstalledApp,
     isFocused: Boolean,
     isShelfActive: Boolean,
-    tileSize: Dp,
+    focusedTileSize: Dp,
+    unfocusedTileSize: Dp,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    // Fluid PS5 growth/shrink animation (silky FastOutSlowInEasing, zero overlap)
+    val animatedSize by animateDpAsState(
+        targetValue = if (isFocused) focusedTileSize else unfocusedTileSize,
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        label = "ps5TileSize"
+    )
+    val ringAlpha by animateFloatAsState(
+        targetValue = when {
+            isFocused && isShelfActive -> 1f
+            isFocused -> 0.50f
+            else -> 0f
+        },
+        animationSpec = tween(durationMillis = 140),
+        label = "ps5RingAlpha"
+    )
+
     val accentColor = remember(app.accentColorArgb) { Color(app.accentColorArgb.toInt()) }
     val cardBackgroundBrush = remember(isFocused, accentColor) {
         Brush.linearGradient(
@@ -222,23 +259,19 @@ private fun ConsoleAppTile(
 
     val outerRadius = if (isFocused) 18.dp else 13.dp
     val innerRadius = if (isFocused) 15.dp else 13.dp
-    val showWhiteRing = isFocused && isShelfActive
+    val ringGap = if (isFocused) 3.dp else 0.dp
 
-    // PS5 double-frame focus ring: crisp white outer border + thin dark gap + inner card
+    // PS5 double-frame focus ring with smooth fade-in
     Box(
         modifier = Modifier
-            .size(tileSize)
+            .size(animatedSize)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(outerRadius))
             .then(
-                if (showWhiteRing) {
+                if (ringAlpha > 0.01f) {
                     Modifier
-                        .border(2.dp, Color.White, RoundedCornerShape(outerRadius))
-                        .padding(3.dp)
-                } else if (isFocused) {
-                    Modifier
-                        .border(1.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(outerRadius))
-                        .padding(2.dp)
+                        .border(2.dp, Color.White.copy(alpha = ringAlpha), RoundedCornerShape(outerRadius))
+                        .padding(ringGap)
                 } else {
                     Modifier
                 }
@@ -265,7 +298,7 @@ private fun ConsoleAppTile(
             contentDescription = app.label,
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
-            iconSize = if (isFocused) tileSize * 0.72f else tileSize * 0.62f
+            iconSize = animatedSize * (if (isFocused) 0.70f else 0.62f)
         )
 
         if (app.isPinned) {
@@ -294,31 +327,42 @@ private fun ConsoleAppTile(
 private fun ConsoleActionEndTile(
     icon: ImageVector,
     contentDescription: String,
-    tileSize: Dp,
+    focusedTileSize: Dp,
+    unfocusedTileSize: Dp,
     isFocused: Boolean,
     isShelfActive: Boolean,
     highlighted: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val animatedSize by animateDpAsState(
+        targetValue = if (isFocused) focusedTileSize else unfocusedTileSize,
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        label = "ps5ActionTileSize"
+    )
+    val ringAlpha by animateFloatAsState(
+        targetValue = when {
+            isFocused && isShelfActive -> 1f
+            isFocused -> 0.50f
+            else -> 0f
+        },
+        animationSpec = tween(durationMillis = 140),
+        label = "ps5ActionRingAlpha"
+    )
+
     val outerRadius = if (isFocused) 18.dp else 13.dp
     val innerRadius = if (isFocused) 15.dp else 13.dp
-    val showWhiteRing = isFocused && isShelfActive
 
     Box(
         modifier = modifier
-            .size(tileSize)
+            .size(animatedSize)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(outerRadius))
             .then(
-                if (showWhiteRing) {
+                if (ringAlpha > 0.01f) {
                     Modifier
-                        .border(2.dp, Color.White, RoundedCornerShape(outerRadius))
+                        .border(2.dp, Color.White.copy(alpha = ringAlpha), RoundedCornerShape(outerRadius))
                         .padding(3.dp)
-                } else if (isFocused) {
-                    Modifier
-                        .border(1.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(outerRadius))
-                        .padding(2.dp)
                 } else {
                     Modifier
                 }
@@ -350,7 +394,7 @@ private fun ConsoleActionEndTile(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = if (isFocused || highlighted) ConsoleIceCyan else ConsoleTextPrimary.copy(alpha = 0.88f),
-            modifier = Modifier.size(tileSize * 0.44f)
+            modifier = Modifier.size(animatedSize * 0.44f)
         )
     }
 }

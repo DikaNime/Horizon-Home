@@ -18,6 +18,7 @@ import com.example.model.LibraryFilter
 import com.example.model.OrientationMode
 import com.example.model.SystemTelemetry
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +47,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _libraryFilter = MutableStateFlow(LibraryFilter.ALL)
     val libraryFilter: StateFlow<LibraryFilter> = _libraryFilter.asStateFlow()
+
+    private val _launchingApp = MutableStateFlow<InstalledApp?>(null)
+    val launchingApp: StateFlow<InstalledApp?> = _launchingApp.asStateFlow()
+    private var launchStartedAtMs: Long = 0L
 
     private data class BaseCatalogSnapshot(
         val menus: List<ConsoleMenu>,
@@ -257,13 +262,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun launchApp(app: InstalledApp) {
+        if (_launchingApp.value != null) return
         _focusedPackage.value = app.packageName
-        if (repository.launchApp(app)) {
-            viewModelScope.launch {
+        _activeOverlay.value = LauncherOverlay.None
+        _librarySearchQuery.value = ""
+        launchStartedAtMs = System.currentTimeMillis()
+        _launchingApp.value = app
+
+        viewModelScope.launch {
+            delay(300L)
+            if (repository.launchApp(app)) {
                 prefsStore.recordLaunch(app.packageName)
             }
-            _activeOverlay.value = LauncherOverlay.None
+            delay(180L)
+            _launchingApp.value = null
         }
+    }
+
+    fun onHostResumed() {
+        if (_launchingApp.value != null && System.currentTimeMillis() - launchStartedAtMs > 320L) {
+            _launchingApp.value = null
+        }
+    }
+
+    fun clearLaunchingState() {
+        _launchingApp.value = null
     }
 
     fun openOverlay(overlay: LauncherOverlay) {

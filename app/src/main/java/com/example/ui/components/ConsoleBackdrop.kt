@@ -79,6 +79,7 @@ fun ConsoleBackdrop(
                     .data(data)
                     .size(1024)
                     .bitmapConfig(Bitmap.Config.RGB_565)
+                    .error(R.drawable.img_console_backdrop)
                     .crossfade(false)
                     .build()
             }

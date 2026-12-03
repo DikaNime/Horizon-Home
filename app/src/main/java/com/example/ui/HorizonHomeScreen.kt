@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -32,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -58,6 +60,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.model.BackdropStyle
@@ -76,6 +81,7 @@ import com.example.ui.overlays.AddManualMenuDialog
 import com.example.ui.overlays.AddToHomeOverlay
 import com.example.ui.overlays.AppOptionsSheet
 import com.example.ui.overlays.ConsoleControlCenterOverlay
+import com.example.ui.overlays.ConsoleLaunchOverlay
 import com.example.ui.overlays.ConsoleLibraryOverlay
 import com.example.ui.overlays.ConsoleSettingsOverlay
 import com.example.ui.overlays.EditManualMenuDialog
@@ -99,6 +105,7 @@ fun HorizonHomeScreen(
     val activeOverlay by viewModel.activeOverlay.collectAsStateWithLifecycle()
     val librarySearchQuery by viewModel.librarySearchQuery.collectAsStateWithLifecycle()
     val libraryFilter by viewModel.libraryFilter.collectAsStateWithLifecycle()
+    val launchingApp by viewModel.launchingApp.collectAsStateWithLifecycle()
 
     var showAddMenuDialog by remember { mutableStateOf(false) }
     var editingMenu by remember { mutableStateOf<ConsoleMenu?>(null) }
@@ -114,6 +121,26 @@ fun HorizonHomeScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Clear launch splash cleanly when returning to Home
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onHostResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(launchingApp?.packageName) {
+        if (launchingApp != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
 
     // Apply user's selected screen orientation (Landscape / Auto / Portrait)
     val orientationMode = (uiState as? LauncherUiState.Ready)?.settings?.orientationMode
@@ -160,6 +187,7 @@ fun HorizonHomeScreen(
             .fillMaxSize()
             .background(ConsoleObsidian)
             .onPreviewKeyEvent { keyEvent ->
+                if (launchingApp != null) return@onPreviewKeyEvent true
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
 
                 // Button B / Circle acts as universal Back across overlays
@@ -648,6 +676,28 @@ fun HorizonHomeScreen(
                         onDismiss = viewModel::closeOverlay
                     )
                 }
+            }
+        }
+
+        // Full-screen PS5-style launch splash transition when opening any app or game
+        var lastLaunchedApp by remember { mutableStateOf(launchingApp) }
+        LaunchedEffect(launchingApp) {
+            if (launchingApp != null) {
+                lastLaunchedApp = launchingApp
+            }
+        }
+        AnimatedVisibility(
+            visible = launchingApp != null,
+            enter = fadeIn(animationSpec = tween(durationMillis = 90)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 160))
+        ) {
+            val displayApp = launchingApp ?: lastLaunchedApp
+            if (displayApp != null) {
+                ConsoleLaunchOverlay(
+                    app = displayApp,
+                    getCachedIcon = viewModel::getCachedIcon,
+                    loadIcon = viewModel::loadIcon
+                )
             }
         }
     }

@@ -2,6 +2,7 @@ package com.example.ui.overlays
 
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.OrientationMode
 import com.example.model.SystemTelemetry
+import com.example.ui.components.rememberConsoleFocusInteraction
 import com.example.ui.theme.ConsoleElectricBlue
 import com.example.ui.theme.ConsoleIceCyan
 import com.example.ui.theme.ConsoleObsidian
@@ -267,20 +269,32 @@ private fun QuickTileButton(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false
 ) {
+    val (focusSource, isFocused) = rememberConsoleFocusInteraction()
     Row(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(14.dp))
             .background(
-                if (highlighted) ConsoleElectricBlue.copy(alpha = 0.30f)
-                else ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                when {
+                    isFocused -> ConsoleElectricBlue.copy(alpha = 0.38f)
+                    highlighted -> ConsoleElectricBlue.copy(alpha = 0.30f)
+                    else -> ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                }
             )
             .border(
-                1.dp,
-                if (highlighted) ConsoleIceCyan.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f),
-                RoundedCornerShape(14.dp)
+                width = if (isFocused) 2.dp else 1.dp,
+                color = when {
+                    isFocused -> Color.White
+                    highlighted -> ConsoleIceCyan.copy(alpha = 0.6f)
+                    else -> Color.White.copy(alpha = 0.14f)
+                },
+                shape = RoundedCornerShape(14.dp)
             )
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = focusSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)

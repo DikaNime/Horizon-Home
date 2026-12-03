@@ -2,6 +2,7 @@ package com.example.ui.overlays
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,13 +28,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -53,6 +59,7 @@ import com.example.model.AppCategory
 import com.example.model.InstalledApp
 import com.example.model.LibraryFilter
 import com.example.ui.components.AppIconImage
+import com.example.ui.components.rememberConsoleFocusInteraction
 import com.example.ui.theme.ConsoleElectricBlue
 import com.example.ui.theme.ConsoleIceCyan
 import com.example.ui.theme.ConsoleObsidian
@@ -64,8 +71,11 @@ import com.example.ui.theme.ConsoleTextSecondary
 fun ConsoleLibraryOverlay(
     allApps: List<InstalledApp>,
     filter: LibraryFilter,
+    searchQuery: String,
+    getCachedIcon: (String) -> ImageBitmap? = { null },
     loadIcon: suspend (String) -> ImageBitmap?,
     onSelectFilter: (LibraryFilter) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongPressApp: (InstalledApp) -> Unit,
     onUnhideApp: (InstalledApp) -> Unit,
@@ -73,12 +83,16 @@ fun ConsoleLibraryOverlay(
 ) {
     BackHandler(onBack = onClose)
 
-    val filteredApps = remember(allApps, filter) {
-        when (filter) {
-            LibraryFilter.ALL -> allApps.filterNot { it.isHidden }
-            LibraryFilter.GAMES -> allApps.filter { !it.isHidden && it.category == AppCategory.GAME }
-            LibraryFilter.MEDIA -> allApps.filter { !it.isHidden && it.category == AppCategory.MEDIA }
-            LibraryFilter.HIDDEN -> allApps.filter { it.isHidden }
+    val filteredApps = remember(allApps, filter, searchQuery) {
+        val q = searchQuery.trim()
+        allApps.filter { app ->
+            val matchesCategory = when (filter) {
+                LibraryFilter.ALL -> !app.isHidden
+                LibraryFilter.GAMES -> !app.isHidden && app.category == AppCategory.GAME
+                LibraryFilter.MEDIA -> !app.isHidden && app.category == AppCategory.MEDIA
+                LibraryFilter.HIDDEN -> app.isHidden
+            }
+            matchesCategory && (q.isEmpty() || app.label.contains(q, ignoreCase = true))
         }
     }
 
@@ -88,12 +102,13 @@ fun ConsoleLibraryOverlay(
             .background(ConsoleObsidian.copy(alpha = 0.94f))
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp)
+            .imePadding()
+            .padding(horizontal = 16.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 10.dp),
+                .padding(top = 10.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -114,6 +129,7 @@ fun ConsoleLibraryOverlay(
                 onClick = onClose,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
+                    .size(36.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.12f))
                     .testTag("library_close_button")
@@ -121,17 +137,65 @@ fun ConsoleLibraryOverlay(
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.cd_close),
-                    tint = ConsoleTextPrimary
+                    tint = ConsoleTextPrimary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
+
+        // Integrated Search Bar inside App Library
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.search_placeholder),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ConsoleTextSecondary
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.cd_search),
+                    tint = ConsoleIceCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onSearchQueryChange("") }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Clear,
+                            contentDescription = stringResource(R.string.cd_close),
+                            tint = ConsoleTextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(50),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = ConsoleIceCyan,
+                unfocusedBorderColor = Color.White.copy(alpha = 0.20f),
+                focusedTextColor = ConsoleTextPrimary,
+                unfocusedTextColor = ConsoleTextPrimary,
+                focusedContainerColor = ConsoleSurfaceElevated.copy(alpha = 0.85f),
+                unfocusedContainerColor = ConsoleSurfaceElevated.copy(alpha = 0.72f)
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp)
+                .testTag("library_search_input")
+        )
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val chips = listOf(
                 LibraryFilter.ALL to "Semua",
@@ -166,11 +230,15 @@ fun ConsoleLibraryOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = 64.dp),
+                    .padding(bottom = 48.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = stringResource(R.string.empty_category),
+                    text = if (searchQuery.isNotBlank()) {
+                        stringResource(R.string.empty_search)
+                    } else {
+                        stringResource(R.string.empty_category)
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = ConsoleTextSecondary
                 )
@@ -185,10 +253,12 @@ fun ConsoleLibraryOverlay(
             ) {
                 items(
                     items = filteredApps,
-                    key = { it.packageName }
+                    key = { it.packageName },
+                    contentType = { "library_app" }
                 ) { app ->
                     LibraryAppGridItem(
                         app = app,
+                        getCachedIcon = getCachedIcon,
                         loadIcon = loadIcon,
                         onClick = {
                             if (app.isHidden) onUnhideApp(app) else onLaunchApp(app)
@@ -205,18 +275,29 @@ fun ConsoleLibraryOverlay(
 @Composable
 private fun LibraryAppGridItem(
     app: InstalledApp,
+    getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    val (focusSource, isFocused) = rememberConsoleFocusInteraction()
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(16.dp))
-            .background(ConsoleSurfaceElevated.copy(alpha = 0.72f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+            .background(
+                if (isFocused) ConsoleElectricBlue.copy(alpha = 0.34f)
+                else ConsoleSurfaceElevated.copy(alpha = 0.72f)
+            )
+            .border(
+                width = if (isFocused) 2.dp else 1.dp,
+                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(16.dp)
+            )
             .combinedClickable(
+                interactionSource = focusSource,
+                indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onLongClick
             )
@@ -227,6 +308,7 @@ private fun LibraryAppGridItem(
             AppIconImage(
                 packageName = app.packageName,
                 contentDescription = app.label,
+                getCachedIcon = getCachedIcon,
                 loadIcon = loadIcon,
                 iconSize = 40.dp
             )

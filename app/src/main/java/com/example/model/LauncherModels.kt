@@ -74,7 +74,6 @@ sealed interface LauncherOverlay {
     data object None : LauncherOverlay
     data object AddToMenu : LauncherOverlay
     data object Library : LauncherOverlay
-    data object Search : LauncherOverlay
     data object ControlCenter : LauncherOverlay
     data object Settings : LauncherOverlay
     data class AppOptions(val app: InstalledApp) : LauncherOverlay

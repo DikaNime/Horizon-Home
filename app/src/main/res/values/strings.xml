@@ -48,4 +48,5 @@
     <string name="add_manual_menu_short">Menu</string>
     <string name="hold_for_settings_hint">Sentuh &amp; tahan layar beberapa detik untuk Pengaturan</string>
     <string name="hold_progress_label">Menahan untuk Pengaturan…</string>
+    <string name="controller_hint_bar">D-Pad/Stik: Pilih • A: Buka • X: Opsi • Y: Pustaka • L1/R1: Menu • Start: Pengaturan</string>
 </resources>

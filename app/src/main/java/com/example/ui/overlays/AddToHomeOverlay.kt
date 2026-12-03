@@ -1,6 +1,7 @@
 package com.example.ui.overlays
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.InstalledApp
 import com.example.ui.components.AppIconImage
+import com.example.ui.components.rememberConsoleFocusInteraction
 import com.example.ui.theme.ConsoleElectricBlue
 import com.example.ui.theme.ConsoleIceCyan
 import com.example.ui.theme.ConsoleObsidian
@@ -64,6 +66,7 @@ import com.example.ui.theme.ConsoleTextSecondary
 fun AddToHomeOverlay(
     activeMenuTitle: String,
     allApps: List<InstalledApp>,
+    getCachedIcon: (String) -> ImageBitmap? = { null },
     loadIcon: suspend (String) -> ImageBitmap?,
     onToggleAppInMenu: (InstalledApp) -> Unit,
     onClose: () -> Unit
@@ -76,9 +79,7 @@ fun AddToHomeOverlay(
         allApps
             .filterNot { it.isHidden }
             .filter {
-                q.isEmpty() ||
-                    it.label.contains(q, ignoreCase = true) ||
-                    it.packageName.contains(q, ignoreCase = true)
+                q.isEmpty() || it.label.contains(q, ignoreCase = true)
             }
             .sortedWith(
                 compareByDescending<InstalledApp> { it.isInActiveMenu }
@@ -195,23 +196,35 @@ fun AddToHomeOverlay(
             ) {
                 items(
                     items = candidates,
-                    key = { it.packageName }
+                    key = { it.packageName },
+                    contentType = { "pick_app" }
                 ) { app ->
+                    val (focusSource, isFocused) = rememberConsoleFocusInteraction()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(14.dp))
                             .background(
-                                if (app.isInActiveMenu) ConsoleElectricBlue.copy(alpha = 0.26f)
-                                else ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                                when {
+                                    isFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
+                                    app.isInActiveMenu -> ConsoleElectricBlue.copy(alpha = 0.26f)
+                                    else -> ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                                }
                             )
                             .border(
-                                1.dp,
-                                if (app.isInActiveMenu) ConsoleIceCyan else Color.White.copy(alpha = 0.12f),
-                                RoundedCornerShape(14.dp)
+                                width = if (isFocused) 2.dp else 1.dp,
+                                color = when {
+                                    isFocused -> Color.White
+                                    app.isInActiveMenu -> ConsoleIceCyan
+                                    else -> Color.White.copy(alpha = 0.12f)
+                                },
+                                shape = RoundedCornerShape(14.dp)
                             )
-                            .clickable { onToggleAppInMenu(app) }
+                            .clickable(
+                                interactionSource = focusSource,
+                                indication = LocalIndication.current
+                            ) { onToggleAppInMenu(app) }
                             .padding(horizontal = 12.dp, vertical = 9.dp)
                             .testTag("pick_home_app_${app.packageName}"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -220,6 +233,7 @@ fun AddToHomeOverlay(
                         AppIconImage(
                             packageName = app.packageName,
                             contentDescription = app.label,
+                            getCachedIcon = getCachedIcon,
                             loadIcon = loadIcon,
                             iconSize = 36.dp
                         )

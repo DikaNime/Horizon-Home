@@ -1,13 +1,15 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -71,6 +73,7 @@ fun ConsoleHeroStage(
     totalAppsCount: Int,
     telemetry: SystemTelemetry,
     isCompactHeight: Boolean,
+    getCachedIcon: (String) -> ImageBitmap? = { null },
     loadIcon: suspend (String) -> ImageBitmap?,
     onLaunchApp: (InstalledApp) -> Unit,
     onOpenOptions: (InstalledApp) -> Unit,
@@ -99,7 +102,7 @@ fun ConsoleHeroStage(
             AnimatedContent(
                 targetState = focusedApp,
                 transitionSpec = {
-                    (fadeIn() + slideInVertically { it / 8 }) togetherWith fadeOut()
+                    fadeIn(tween(durationMillis = 110)) togetherWith fadeOut(tween(durationMillis = 80))
                 },
                 label = "heroContentTransition"
             ) { app ->
@@ -112,6 +115,7 @@ fun ConsoleHeroStage(
                         HeroPrimaryPanel(
                             app = app,
                             isCompactHeight = isCompactHeight,
+                            getCachedIcon = getCachedIcon,
                             loadIcon = loadIcon,
                             onLaunchApp = { onLaunchApp(app) },
                             onOpenOptions = { onOpenOptions(app) },
@@ -134,6 +138,7 @@ fun ConsoleHeroStage(
                         HeroPrimaryPanel(
                             app = app,
                             isCompactHeight = isCompactHeight,
+                            getCachedIcon = getCachedIcon,
                             loadIcon = loadIcon,
                             onLaunchApp = { onLaunchApp(app) },
                             onOpenOptions = { onOpenOptions(app) }
@@ -152,13 +157,14 @@ fun ConsoleHeroStage(
 private fun HeroPrimaryPanel(
     app: InstalledApp,
     isCompactHeight: Boolean,
+    getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onLaunchApp: () -> Unit,
     onOpenOptions: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = Color(app.accentColorArgb.toInt())
-    val badgeSize = if (isCompactHeight) 42.dp else 52.dp
+    val badgeSize = if (isCompactHeight) 52.dp else 64.dp
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -171,7 +177,7 @@ private fun HeroPrimaryPanel(
             Box(
                 modifier = Modifier
                     .size(badgeSize)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
@@ -180,14 +186,15 @@ private fun HeroPrimaryPanel(
                             )
                         )
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp)),
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 AppIconImage(
                     packageName = app.packageName,
                     contentDescription = app.label,
+                    getCachedIcon = getCachedIcon,
                     loadIcon = loadIcon,
-                    iconSize = badgeSize * 0.66f
+                    iconSize = badgeSize * 0.74f
                 )
             }
 
@@ -236,16 +243,6 @@ private fun HeroPrimaryPanel(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-
-        if (!isCompactHeight) {
-            Text(
-                text = app.packageName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = ConsoleTextSecondary.copy(alpha = 0.72f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
 
         Row(
@@ -394,14 +391,26 @@ private fun HeroTelemetryCard(
 private fun DefaultLauncherBanner(
     onClick: () -> Unit
 ) {
+    val (focusSource, isFocused) = rememberConsoleFocusInteraction()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
-            .background(ConsoleElectricBlue.copy(alpha = 0.22f))
-            .border(1.dp, ConsoleIceCyan.copy(alpha = 0.40f), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .background(
+                if (isFocused) ConsoleElectricBlue.copy(alpha = 0.36f)
+                else ConsoleElectricBlue.copy(alpha = 0.22f)
+            )
+            .border(
+                width = if (isFocused) 2.dp else 1.dp,
+                color = if (isFocused) Color.White else ConsoleIceCyan.copy(alpha = 0.40f),
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(
+                interactionSource = focusSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("default_launcher_banner"),
         verticalAlignment = Alignment.CenterVertically,

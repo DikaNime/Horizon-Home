@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -9,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,15 +39,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -65,51 +76,89 @@ import com.example.ui.theme.ConsoleTextSecondary
 fun ConsoleCardRail(
     apps: List<InstalledApp>,
     focusedApp: InstalledApp?,
+    focusedActionTile: ShelfActionTile?,
+    shelfFocusRequester: FocusRequester,
     showAppNames: Boolean,
     isCompactHeight: Boolean,
+    getCachedIcon: (String) -> ImageBitmap? = { null },
     loadIcon: suspend (String) -> ImageBitmap?,
     onFocusApp: (InstalledApp) -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongPressApp: (InstalledApp) -> Unit,
     onOpenAddToHome: () -> Unit,
     onOpenLibrary: () -> Unit,
+    onShelfDirectionLeft: () -> Unit,
+    onShelfDirectionRight: () -> Unit,
+    onShelfConfirm: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
-    val focusedIndex = apps.indexOfFirst { it.packageName == focusedApp?.packageName }
+    val focusedAppIndex = if (focusedActionTile == null) {
+        apps.indexOfFirst { it.packageName == focusedApp?.packageName }
+    } else {
+        -1
+    }
+    val targetScrollIndex = when (focusedActionTile) {
+        ShelfActionTile.ADD_APP -> apps.size
+        ShelfActionTile.LIBRARY -> apps.size + 1
+        null -> focusedAppIndex
+    }
 
-    LaunchedEffect(focusedIndex) {
-        if (focusedIndex >= 0) {
+    LaunchedEffect(targetScrollIndex) {
+        if (targetScrollIndex >= 0) {
             listState.animateScrollToItem(
-                index = (focusedIndex - 1).coerceAtLeast(0)
+                index = (targetScrollIndex - 1).coerceAtLeast(0)
             )
         }
     }
 
-    val tileSize = if (isCompactHeight) 58.dp else 72.dp
-    val tileWidth = if (isCompactHeight) 66.dp else 80.dp
+    val tileSize = if (isCompactHeight) 60.dp else 74.dp
+    val tileWidth = if (isCompactHeight) 70.dp else 86.dp
 
     LazyRow(
         state = listState,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .focusRequester(shelfFocusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (keyEvent.key) {
+                    Key.DirectionLeft -> {
+                        onShelfDirectionLeft()
+                        true
+                    }
+                    Key.DirectionRight -> {
+                        onShelfDirectionRight()
+                        true
+                    }
+                    Key.ButtonA, Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
+                        onShelfConfirm()
+                        true
+                    }
+                    else -> false
+                }
+            },
         contentPadding = PaddingValues(
-            horizontal = 16.dp,
-            vertical = if (isCompactHeight) 4.dp else 8.dp
+            horizontal = 18.dp,
+            vertical = if (isCompactHeight) 8.dp else 12.dp
         ),
-        horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 10.dp else 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 14.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         itemsIndexed(
             items = apps,
-            key = { _, item -> item.packageName }
+            key = { _, item -> item.packageName },
+            contentType = { _, _ -> "shelf_app" }
         ) { _, app ->
-            val isFocused = app.packageName == focusedApp?.packageName
+            val isFocused = focusedActionTile == null && app.packageName == focusedApp?.packageName
             ConsoleAppTile(
                 app = app,
                 isFocused = isFocused,
                 showName = showAppNames,
                 tileSize = tileSize,
                 tileWidth = tileWidth,
+                getCachedIcon = getCachedIcon,
                 loadIcon = loadIcon,
                 onClick = {
                     if (isFocused) onLaunchApp(app) else onFocusApp(app)
@@ -126,6 +175,7 @@ fun ConsoleCardRail(
                 showName = showAppNames,
                 tileSize = tileSize,
                 tileWidth = tileWidth,
+                isFocused = focusedActionTile == ShelfActionTile.ADD_APP,
                 highlighted = apps.isEmpty(),
                 onClick = onOpenAddToHome,
                 modifier = Modifier.testTag("shelf_add_app_tile")
@@ -140,6 +190,7 @@ fun ConsoleCardRail(
                 showName = showAppNames,
                 tileSize = tileSize,
                 tileWidth = tileWidth,
+                isFocused = focusedActionTile == ShelfActionTile.LIBRARY,
                 highlighted = false,
                 onClick = onOpenLibrary,
                 modifier = Modifier.testTag("shelf_library_tile")
@@ -156,23 +207,53 @@ private fun ConsoleAppTile(
     showName: Boolean,
     tileSize: Dp,
     tileWidth: Dp,
+    getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.08f else 0.96f,
+        targetValue = if (isFocused) 1.18f else 0.95f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "cardScale"
     )
-    val accentColor = Color(app.accentColorArgb.toInt())
+    val iconSize by animateDpAsState(
+        targetValue = if (isFocused) tileSize * 0.72f else tileSize * 0.56f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "iconSize"
+    )
+    val accentColor = remember(app.accentColorArgb) { Color(app.accentColorArgb.toInt()) }
     val borderColor by animateColorAsState(
         targetValue = if (isFocused) Color.White else Color.White.copy(alpha = 0.14f),
         label = "cardBorder"
     )
+    val cardBackgroundBrush = remember(isFocused, accentColor) {
+        Brush.linearGradient(
+            colors = if (isFocused) {
+                listOf(
+                    accentColor.copy(alpha = 0.42f),
+                    ConsoleSurfaceElevated.copy(alpha = 0.92f)
+                )
+            } else {
+                listOf(
+                    Color.White.copy(alpha = 0.10f),
+                    ConsoleSurfaceElevated.copy(alpha = 0.72f)
+                )
+            }
+        )
+    }
+    val focusedBorderBrush = remember {
+        Brush.linearGradient(colors = listOf(Color.White, ConsoleIceCyan, Color.White))
+    }
+    val unfocusedBorderBrush = remember(borderColor) {
+        Brush.linearGradient(colors = listOf(borderColor, borderColor))
+    }
     val cornerRadius = 17.dp
 
     Column(
@@ -189,7 +270,7 @@ private fun ConsoleAppTile(
                 .then(
                     if (isFocused) {
                         Modifier.shadow(
-                            elevation = 16.dp,
+                            elevation = 10.dp,
                             shape = RoundedCornerShape(cornerRadius),
                             ambientColor = accentColor,
                             spotColor = accentColor
@@ -199,32 +280,13 @@ private fun ConsoleAppTile(
                     }
                 )
                 .clip(RoundedCornerShape(cornerRadius))
-                .background(
-                    Brush.linearGradient(
-                        colors = if (isFocused) {
-                            listOf(
-                                accentColor.copy(alpha = 0.42f),
-                                ConsoleSurfaceElevated.copy(alpha = 0.92f)
-                            )
-                        } else {
-                            listOf(
-                                Color.White.copy(alpha = 0.10f),
-                                ConsoleSurfaceElevated.copy(alpha = 0.72f)
-                            )
-                        }
-                    )
-                )
+                .background(cardBackgroundBrush)
                 .border(
                     width = if (isFocused) 2.dp else 1.dp,
-                    brush = if (isFocused) {
-                        Brush.linearGradient(
-                            colors = listOf(Color.White, ConsoleIceCyan, Color.White)
-                        )
-                    } else {
-                        Brush.linearGradient(colors = listOf(borderColor, borderColor))
-                    },
+                    brush = if (isFocused) focusedBorderBrush else unfocusedBorderBrush,
                     shape = RoundedCornerShape(cornerRadius)
                 )
+                .focusProperties { canFocus = false }
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = onLongClick
@@ -234,8 +296,9 @@ private fun ConsoleAppTile(
             AppIconImage(
                 packageName = app.packageName,
                 contentDescription = app.label,
+                getCachedIcon = getCachedIcon,
                 loadIcon = loadIcon,
-                iconSize = tileSize * 0.56f
+                iconSize = iconSize
             )
 
             if (app.isPinned) {
@@ -282,14 +345,25 @@ private fun ConsoleActionEndTile(
     showName: Boolean,
     tileSize: Dp,
     tileWidth: Dp,
+    isFocused: Boolean,
     highlighted: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val scale by animateFloatAsState(
+        targetValue = if (isFocused) 1.12f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "endTileScale"
+    )
     val cornerRadius = 17.dp
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.width(tileWidth)
+        modifier = modifier
+            .width(tileWidth)
+            .scale(scale)
     ) {
         Box(
             modifier = Modifier
@@ -297,31 +371,46 @@ private fun ConsoleActionEndTile(
                 .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(cornerRadius))
                 .background(
-                    if (highlighted) ConsoleElectricBlue.copy(alpha = 0.25f)
-                    else Color.White.copy(alpha = 0.08f)
+                    when {
+                        isFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
+                        highlighted -> ConsoleElectricBlue.copy(alpha = 0.25f)
+                        else -> Color.White.copy(alpha = 0.08f)
+                    }
                 )
                 .border(
-                    width = if (highlighted) 1.5.dp else 1.dp,
-                    color = if (highlighted) ConsoleIceCyan else Color.White.copy(alpha = 0.16f),
+                    width = when {
+                        isFocused -> 2.dp
+                        highlighted -> 1.5.dp
+                        else -> 1.dp
+                    },
+                    brush = if (isFocused) {
+                        Brush.linearGradient(colors = listOf(Color.White, ConsoleIceCyan, Color.White))
+                    } else {
+                        val c = if (highlighted) ConsoleIceCyan else Color.White.copy(alpha = 0.16f)
+                        Brush.linearGradient(colors = listOf(c, c))
+                    },
                     shape = RoundedCornerShape(cornerRadius)
                 )
+                .focusProperties { canFocus = false }
                 .combinedClickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (highlighted) ConsoleIceCyan else ConsoleTextPrimary,
-                modifier = Modifier.size(tileSize * 0.36f)
+                tint = if (isFocused || highlighted) ConsoleIceCyan else ConsoleTextPrimary,
+                modifier = Modifier.size(tileSize * 0.38f)
             )
         }
 
-        if (showName || highlighted) {
+        if (showName || highlighted || isFocused) {
             Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (highlighted) ConsoleTextPrimary else ConsoleTextSecondary,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (isFocused || highlighted) ConsoleTextPrimary else ConsoleTextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -335,10 +424,14 @@ fun AppIconImage(
     contentDescription: String,
     loadIcon: suspend (String) -> ImageBitmap?,
     iconSize: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    getCachedIcon: (String) -> ImageBitmap? = { null }
 ) {
-    val iconBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = packageName) {
-        value = loadIcon(packageName)
+    val cachedInitial = remember(packageName) { getCachedIcon(packageName) }
+    val iconBitmap by produceState<ImageBitmap?>(initialValue = cachedInitial, key1 = packageName) {
+        if (value == null) {
+            value = loadIcon(packageName)
+        }
     }
 
     if (iconBitmap != null) {

@@ -1,6 +1,8 @@
 package com.example.data
 
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -8,6 +10,7 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.Network
@@ -29,7 +32,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,16 +48,64 @@ data class RawAppEntry(
     val isSystemApp: Boolean
 )
 
+private val GAME_KEYWORDS = arrayOf(
+    "game", "minecraft", "roblox", "pubg", "mobile.legends", "genshin",
+    "freefire", "codm", "valorant", "steam", "epic", "retroarch", "ppsspp",
+    "dolphin", "aethersx", "chess", "puzzle", "clash", "brawl", "racing",
+    "arcade", "play.games"
+)
+
+private val MEDIA_KEYWORDS = arrayOf(
+    "youtube", "netflix", "spotify", "twitch", "disney", "amazon.avod",
+    "hbo", "vlc", "mxtech", "tiktok", "instagram", "music", "video",
+    "gallery", "photos", "podcast", "radio", "camera", "chrome",
+    "browser", "reddit", "whatsapp", "telegram", "discord"
+)
+
 class AppCatalogRepository(
-    private val context: Context,
-    private val prefsStore: LauncherPreferencesStore
+    private val context: Context
 ) {
     private val packageManager: PackageManager = context.packageManager
 
-    // Bounded LRU cache keeps memory steady even on devices with 200+ installed apps
-    private val iconCache = LruCache<String, ImageBitmap>(80)
+    // Memory-adaptive LRU icon cache (tuned for 4-8 GB RAM devices)
+    private val iconCache: LruCache<String, ImageBitmap> = run {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val isLowRam = am?.isLowRamDevice == true
+        val maxEntries = if (isLowRam) 40 else 64
+        LruCache(maxEntries)
+    }
+
     private val accentCache = ConcurrentHashMap<String, Long>()
-    private val accentFlow = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val focusedAccentFlow = MutableStateFlow<Pair<String, Long>?>(null)
+
+    private val trimCallbacks = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            when {
+                level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
+                    level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> {
+                    iconCache.trimToSize(12)
+                }
+                level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                    iconCache.trimToSize(24)
+                }
+            }
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() {
+            iconCache.evictAll()
+        }
+    }
+
+    init {
+        context.applicationContext.registerComponentCallbacks(trimCallbacks)
+    }
+
+    fun release() {
+        runCatching { context.applicationContext.unregisterComponentCallbacks(trimCallbacks) }
+    }
 
     fun observeRawApps(): Flow<List<RawAppEntry>> = callbackFlow {
         launch(Dispatchers.IO) {
@@ -92,7 +142,7 @@ class AppCatalogRepository(
         }
     }.flowOn(Dispatchers.IO)
 
-    fun observeAccentColors(): Flow<Map<String, Long>> = accentFlow
+    fun observeFocusedAccent(): Flow<Pair<String, Long>?> = focusedAccentFlow
 
     fun observeSystemTelemetry(): Flow<SystemTelemetry> = callbackFlow {
         val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -166,21 +216,51 @@ class AppCatalogRepository(
         }
     }.flowOn(Dispatchers.Default)
 
-    suspend fun getAppIcon(packageName: String): ImageBitmap? = withContext(Dispatchers.IO) {
-        iconCache.get(packageName)?.let { return@withContext it }
-        runCatching {
-            val drawable = packageManager.getApplicationIcon(packageName)
-            // 120x120 gives crisp icons at ~44% lower memory footprint than 160x160
-            val bitmap = drawable.toBitmap(width = 120, height = 120, config = Bitmap.Config.ARGB_8888)
-            val img = bitmap.asImageBitmap()
-            iconCache.put(packageName, img)
-            if (!accentCache.containsKey(packageName)) {
-                val accent = extractDominantAccent(bitmap)
-                accentCache[packageName] = accent
-                accentFlow.value = accentCache.toMap()
+    /** Fast synchronous cache hit avoids coroutine dispatch when icons are already cached. */
+    fun getCachedIcon(packageName: String): ImageBitmap? = iconCache.get(packageName)
+
+    /** Pure icon fetch without recomposing the entire app catalog while scrolling Library/AddToHome. */
+    suspend fun getAppIcon(packageName: String): ImageBitmap? {
+        iconCache.get(packageName)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            iconCache.get(packageName)?.let { return@withContext it }
+            runCatching {
+                val drawable = packageManager.getApplicationIcon(packageName)
+                // 96x96 keeps icons crisp on mobile phones while using ~36% less RAM than 120x120
+                val bitmap = drawable.toBitmap(width = 96, height = 96, config = Bitmap.Config.ARGB_8888)
+                bitmap.prepareToDraw()
+                if (!accentCache.containsKey(packageName)) {
+                    accentCache[packageName] = extractDominantAccent(bitmap)
+                }
+                val img = bitmap.asImageBitmap()
+                iconCache.put(packageName, img)
+                img
+            }.getOrNull()
+        }
+    }
+
+    /** Resolves accent color on-demand only for the currently focused shelf app (zero scroll churn). */
+    suspend fun ensureFocusedAccent(packageName: String) {
+        accentCache[packageName]?.let { cached ->
+            focusedAccentFlow.value = packageName to cached
+            return
+        }
+        withContext(Dispatchers.IO) {
+            val cached = accentCache[packageName]
+            if (cached != null) {
+                focusedAccentFlow.value = packageName to cached
+                return@withContext
             }
-            img
-        }.getOrNull()
+            val computed = runCatching {
+                val drawable = packageManager.getApplicationIcon(packageName)
+                val bitmap = drawable.toBitmap(width = 48, height = 48, config = Bitmap.Config.ARGB_8888)
+                val accent = extractDominantAccent(bitmap)
+                bitmap.recycle()
+                accent
+            }.getOrDefault(0xFF2E7BFFL)
+            accentCache[packageName] = computed
+            focusedAccentFlow.value = packageName to computed
+        }
     }
 
     fun getCachedAccent(packageName: String): Long = accentCache[packageName] ?: 0xFF2E7BFFL
@@ -267,20 +347,17 @@ class AppCatalogRepository(
             packageManager.queryIntentActivities(mainIntent, 0)
         }
 
-        val seenPackages = HashSet<String>()
-        return activities
-            .asSequence()
-            .filter { info ->
-                val pkg = info.activityInfo?.packageName ?: return@filter false
-                pkg != context.packageName && seenPackages.add(pkg)
-            }
-            .mapNotNull { info ->
-                val activityInfo = info.activityInfo ?: return@mapNotNull null
-                val pkg = activityInfo.packageName
-                val appInfo = activityInfo.applicationInfo
-                val label = info.loadLabel(packageManager).toString().trim()
-                    .takeIf { it.isNotEmpty() } ?: pkg
-                val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        val seenPackages = HashSet<String>(activities.size)
+        val result = ArrayList<RawAppEntry>(activities.size)
+        for (info in activities) {
+            val activityInfo = info.activityInfo ?: continue
+            val pkg = activityInfo.packageName ?: continue
+            if (pkg == context.packageName || !seenPackages.add(pkg)) continue
+            val appInfo = activityInfo.applicationInfo
+            val label = info.loadLabel(packageManager).toString().trim()
+                .takeIf { it.isNotEmpty() } ?: pkg
+            val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            result.add(
                 RawAppEntry(
                     packageName = pkg,
                     activityName = activityInfo.name,
@@ -288,9 +365,10 @@ class AppCatalogRepository(
                     defaultCategory = classifyApp(pkg, appInfo),
                     isSystemApp = isSystem
                 )
-            }
-            .sortedBy { it.label.lowercase(Locale.getDefault()) }
-            .toList()
+            )
+        }
+        result.sortWith(compareBy { it.label.lowercase(Locale.getDefault()) })
+        return result
     }
 
     private fun classifyApp(packageName: String, appInfo: ApplicationInfo): AppCategory {
@@ -306,22 +384,12 @@ class AppCatalogRepository(
         }
 
         val pkg = packageName.lowercase(Locale.ROOT)
-        val gameKeywords = listOf(
-            "game", "minecraft", "roblox", "pubg", "mobile.legends", "genshin",
-            "freefire", "codm", "valorant", "steam", "epic", "retroarch", "ppsspp",
-            "dolphin", "aethersx", "chess", "puzzle", "clash", "brawl", "racing",
-            "arcade", "play.games"
-        )
-        if (gameKeywords.any { pkg.contains(it) }) return AppCategory.GAME
-
-        val mediaKeywords = listOf(
-            "youtube", "netflix", "spotify", "twitch", "disney", "amazon.avod",
-            "hbo", "vlc", "mxtech", "tiktok", "instagram", "music", "video",
-            "gallery", "photos", "podcast", "radio", "camera", "chrome",
-            "browser", "reddit", "whatsapp", "telegram", "discord"
-        )
-        if (mediaKeywords.any { pkg.contains(it) }) return AppCategory.MEDIA
-
+        for (kw in GAME_KEYWORDS) {
+            if (pkg.contains(kw)) return AppCategory.GAME
+        }
+        for (kw in MEDIA_KEYWORDS) {
+            if (pkg.contains(kw)) return AppCategory.MEDIA
+        }
         return AppCategory.UTILITY
     }
 
@@ -330,8 +398,8 @@ class AppCatalogRepository(
         var gSum = 0L
         var bSum = 0L
         var count = 0L
-        val stepX = (bitmap.width / 8).coerceAtLeast(1)
-        val stepY = (bitmap.height / 8).coerceAtLeast(1)
+        val stepX = (bitmap.width / 6).coerceAtLeast(1)
+        val stepY = (bitmap.height / 6).coerceAtLeast(1)
         val hsv = FloatArray(3)
 
         var y = 0

@@ -25,7 +25,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,13 +42,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
@@ -58,12 +68,13 @@ import com.example.ui.components.ConsoleBackdrop
 import com.example.ui.components.ConsoleCardRail
 import com.example.ui.components.ConsoleHeroStage
 import com.example.ui.components.ConsoleTopBar
+import com.example.ui.components.ShelfActionTile
+import com.example.ui.components.rememberIsControllerConnected
 import com.example.ui.overlays.AddManualMenuDialog
 import com.example.ui.overlays.AddToHomeOverlay
 import com.example.ui.overlays.AppOptionsSheet
 import com.example.ui.overlays.ConsoleControlCenterOverlay
 import com.example.ui.overlays.ConsoleLibraryOverlay
-import com.example.ui.overlays.ConsoleSearchOverlay
 import com.example.ui.overlays.ConsoleSettingsOverlay
 import com.example.ui.overlays.EditManualMenuDialog
 import com.example.ui.theme.ConsoleError
@@ -84,12 +95,16 @@ fun HorizonHomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val activeOverlay by viewModel.activeOverlay.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val librarySearchQuery by viewModel.librarySearchQuery.collectAsStateWithLifecycle()
     val libraryFilter by viewModel.libraryFilter.collectAsStateWithLifecycle()
 
     var showAddMenuDialog by remember { mutableStateOf(false) }
     var editingMenu by remember { mutableStateOf<ConsoleMenu?>(null) }
     var holdProgress by remember { mutableFloatStateOf(0f) }
+    var focusedActionTile by remember { mutableStateOf<ShelfActionTile?>(null) }
+
+    val shelfFocusRequester = remember { FocusRequester() }
+    val isControllerConnected = rememberIsControllerConnected()
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -109,8 +124,27 @@ fun HorizonHomeScreen(
         }
     }
 
+    // Return controller focus to app rail when overlays/dialogs close or screen is ready
+    val readyState = uiState as? LauncherUiState.Ready
+    LaunchedEffect(readyState != null, activeOverlay, showAddMenuDialog, editingMenu) {
+        if (readyState != null && activeOverlay is LauncherOverlay.None && !showAddMenuDialog && editingMenu == null) {
+            delay(40L)
+            runCatching { shelfFocusRequester.requestFocus() }
+        }
+    }
+
+    // Keep trailing action tile coherent when shelf apps change
+    LaunchedEffect(readyState?.activeMenu?.id, readyState?.shelfApps?.size) {
+        if (readyState != null && readyState.shelfApps.isEmpty()) {
+            focusedActionTile = ShelfActionTile.ADD_APP
+        } else if (readyState != null && readyState.shelfApps.isNotEmpty() && focusedActionTile != null) {
+            focusedActionTile = null
+        }
+    }
+
     // As a real Android home launcher, Back on the root home screen stays on Home
     BackHandler(enabled = activeOverlay is LauncherOverlay.None && !showAddMenuDialog && editingMenu == null) {
+        focusedActionTile = null
         viewModel.resetFocusToHome()
     }
 
@@ -118,6 +152,69 @@ fun HorizonHomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(ConsoleObsidian)
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+
+                // Button B / Circle acts as universal Back across overlays
+                if (activeOverlay !is LauncherOverlay.None) {
+                    if (keyEvent.key == Key.ButtonB) {
+                        viewModel.closeOverlay()
+                        return@onPreviewKeyEvent true
+                    }
+                    return@onPreviewKeyEvent false
+                }
+
+                if (showAddMenuDialog || editingMenu != null) {
+                    if (keyEvent.key == Key.ButtonB) {
+                        showAddMenuDialog = false
+                        editingMenu = null
+                        return@onPreviewKeyEvent true
+                    }
+                    return@onPreviewKeyEvent false
+                }
+
+                val currentReady = uiState as? LauncherUiState.Ready ?: return@onPreviewKeyEvent false
+                when (keyEvent.key) {
+                    Key.ButtonL1, Key.PageUp -> {
+                        focusedActionTile = null
+                        viewModel.selectPreviousMenu()
+                        true
+                    }
+                    Key.ButtonR1, Key.PageDown -> {
+                        focusedActionTile = null
+                        viewModel.selectNextMenu()
+                        true
+                    }
+                    Key.ButtonX -> {
+                        val app = currentReady.focusedApp
+                        if (app != null && focusedActionTile == null) {
+                            viewModel.openOverlay(LauncherOverlay.AppOptions(app))
+                        } else {
+                            viewModel.openOverlay(LauncherOverlay.AddToMenu)
+                        }
+                        true
+                    }
+                    Key.ButtonY -> {
+                        viewModel.openOverlay(LauncherOverlay.Library)
+                        true
+                    }
+                    Key.ButtonStart, Key.Menu -> {
+                        viewModel.openOverlay(LauncherOverlay.Settings)
+                        true
+                    }
+                    Key.ButtonSelect -> {
+                        viewModel.openOverlay(LauncherOverlay.ControlCenter)
+                        true
+                    }
+                    Key.ButtonB -> {
+                        focusedActionTile = if (currentReady.shelfApps.isEmpty()) ShelfActionTile.ADD_APP else null
+                        viewModel.focusFirstApp()
+                        runCatching { shelfFocusRequester.requestFocus() }
+                        true
+                    }
+                    else -> false
+                }
+            }
     ) {
         val isCompactHeight = maxHeight < 520.dp
 
@@ -127,7 +224,6 @@ fun HorizonHomeScreen(
                     backdropStyle = BackdropStyle.HORIZON_BLUE,
                     customWallpaperUri = null,
                     focusedAccentArgb = null,
-                    particlesEnabled = true,
                     dynamicAccentGlow = false
                 )
                 Column(
@@ -164,7 +260,6 @@ fun HorizonHomeScreen(
                     backdropStyle = state.settings.backdropStyle,
                     customWallpaperUri = state.settings.customWallpaperUri,
                     focusedAccentArgb = state.focusedApp?.accentColorArgb,
-                    particlesEnabled = state.settings.particlesEnabled,
                     dynamicAccentGlow = state.settings.dynamicAccentGlow
                 )
 
@@ -229,10 +324,12 @@ fun HorizonHomeScreen(
                                 activeMenu = state.activeMenu,
                                 telemetry = state.telemetry,
                                 isCompactHeight = isCompactHeight,
-                                onSelectMenu = viewModel::selectMenu,
+                                onSelectMenu = { menuId ->
+                                    focusedActionTile = null
+                                    viewModel.selectMenu(menuId)
+                                },
                                 onLongPressCustomMenu = { editingMenu = it },
                                 onAddManualMenu = { showAddMenuDialog = true },
-                                onOpenSearch = { viewModel.openOverlay(LauncherOverlay.Search) },
                                 onOpenControlCenter = { viewModel.openOverlay(LauncherOverlay.ControlCenter) }
                             )
 
@@ -243,30 +340,106 @@ fun HorizonHomeScreen(
                             ConsoleCardRail(
                                 apps = state.shelfApps,
                                 focusedApp = state.focusedApp,
+                                focusedActionTile = focusedActionTile,
+                                shelfFocusRequester = shelfFocusRequester,
                                 showAppNames = state.settings.showAppNamesOnShelf,
                                 isCompactHeight = isCompactHeight,
+                                getCachedIcon = viewModel::getCachedIcon,
                                 loadIcon = viewModel::loadIcon,
-                                onFocusApp = { viewModel.focusApp(it.packageName) },
+                                onFocusApp = {
+                                    focusedActionTile = null
+                                    viewModel.focusApp(it.packageName)
+                                },
                                 onLaunchApp = viewModel::launchApp,
                                 onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
                                 onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
-                                onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) }
+                                onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) },
+                                onShelfDirectionLeft = {
+                                    when (focusedActionTile) {
+                                        ShelfActionTile.LIBRARY -> focusedActionTile = ShelfActionTile.ADD_APP
+                                        ShelfActionTile.ADD_APP -> {
+                                            if (state.shelfApps.isNotEmpty()) {
+                                                focusedActionTile = null
+                                                viewModel.focusLastApp()
+                                            }
+                                        }
+                                        null -> viewModel.focusPreviousApp()
+                                    }
+                                },
+                                onShelfDirectionRight = {
+                                    when (focusedActionTile) {
+                                        null -> {
+                                            if (!viewModel.focusNextApp()) {
+                                                focusedActionTile = ShelfActionTile.ADD_APP
+                                            }
+                                        }
+                                        ShelfActionTile.ADD_APP -> focusedActionTile = ShelfActionTile.LIBRARY
+                                        ShelfActionTile.LIBRARY -> Unit
+                                    }
+                                },
+                                onShelfConfirm = {
+                                    when (focusedActionTile) {
+                                        ShelfActionTile.ADD_APP -> viewModel.openOverlay(LauncherOverlay.AddToMenu)
+                                        ShelfActionTile.LIBRARY -> viewModel.openOverlay(LauncherOverlay.Library)
+                                        null -> {
+                                            val app = state.focusedApp
+                                            if (app != null) {
+                                                viewModel.launchApp(app)
+                                            } else {
+                                                viewModel.openOverlay(LauncherOverlay.AddToMenu)
+                                            }
+                                        }
+                                    }
+                                }
                             )
                         }
 
-                        ConsoleHeroStage(
-                            activeMenuTitle = state.activeMenu.title,
-                            focusedApp = state.focusedApp,
-                            totalAppsCount = state.allApps.size,
-                            telemetry = state.telemetry,
-                            isCompactHeight = isCompactHeight,
-                            loadIcon = viewModel::loadIcon,
-                            onLaunchApp = viewModel::launchApp,
-                            onOpenOptions = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
-                            onSetDefaultLauncher = viewModel::openDefaultLauncherChooser,
-                            onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
-                            onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) }
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ConsoleHeroStage(
+                                activeMenuTitle = state.activeMenu.title,
+                                focusedApp = state.focusedApp,
+                                totalAppsCount = state.allApps.size,
+                                telemetry = state.telemetry,
+                                isCompactHeight = isCompactHeight,
+                                getCachedIcon = viewModel::getCachedIcon,
+                                loadIcon = viewModel::loadIcon,
+                                onLaunchApp = viewModel::launchApp,
+                                onOpenOptions = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
+                                onSetDefaultLauncher = viewModel::openDefaultLauncherChooser,
+                                onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
+                                onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) }
+                            )
+
+                            if (isControllerConnected) {
+                                Row(
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SportsEsports,
+                                        contentDescription = null,
+                                        tint = ConsoleIceCyan,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.controller_hint_bar),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ConsoleTextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     // Visual feedback pill when touching and holding the page to open Settings
@@ -321,7 +494,7 @@ fun HorizonHomeScreen(
                     )
                 }
 
-                // Animated Overlays (AddToMenu, Library, Search, Control Center, Settings)
+                // Animated Overlays (AddToMenu, Library + Search, Control Center, Settings)
                 AnimatedVisibility(
                     visible = activeOverlay is LauncherOverlay.AddToMenu,
                     enter = fadeIn() + slideInVertically { it / 12 },
@@ -330,6 +503,7 @@ fun HorizonHomeScreen(
                     AddToHomeOverlay(
                         activeMenuTitle = state.activeMenu.title,
                         allApps = state.allApps,
+                        getCachedIcon = viewModel::getCachedIcon,
                         loadIcon = viewModel::loadIcon,
                         onToggleAppInMenu = viewModel::toggleAppInActiveMenu,
                         onClose = viewModel::closeOverlay
@@ -344,26 +518,14 @@ fun HorizonHomeScreen(
                     ConsoleLibraryOverlay(
                         allApps = state.allApps,
                         filter = libraryFilter,
+                        searchQuery = librarySearchQuery,
+                        getCachedIcon = viewModel::getCachedIcon,
                         loadIcon = viewModel::loadIcon,
                         onSelectFilter = viewModel::selectLibraryFilter,
+                        onSearchQueryChange = viewModel::updateLibrarySearchQuery,
                         onLaunchApp = viewModel::launchApp,
                         onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
                         onUnhideApp = { viewModel.setAppHidden(it, hidden = false) },
-                        onClose = viewModel::closeOverlay
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = activeOverlay is LauncherOverlay.Search,
-                    enter = fadeIn() + slideInVertically { it / 12 },
-                    exit = fadeOut() + slideOutVertically { it / 12 }
-                ) {
-                    ConsoleSearchOverlay(
-                        allApps = state.allApps,
-                        query = searchQuery,
-                        loadIcon = viewModel::loadIcon,
-                        onQueryChange = viewModel::updateSearchQuery,
-                        onLaunchApp = viewModel::launchApp,
                         onClose = viewModel::closeOverlay
                     )
                 }
@@ -402,7 +564,6 @@ fun HorizonHomeScreen(
                         onSelectOrientationMode = viewModel::updateOrientationMode,
                         onSelectBackdropStyle = viewModel::updateBackdropStyle,
                         onCustomWallpaperPicked = viewModel::updateCustomWallpaper,
-                        onToggleParticles = viewModel::setParticlesEnabled,
                         onToggleDynamicGlow = viewModel::setDynamicAccentGlow,
                         onToggleShowNames = viewModel::setShowAppNamesOnShelf,
                         onClearHiddenApps = viewModel::clearAllHidden,

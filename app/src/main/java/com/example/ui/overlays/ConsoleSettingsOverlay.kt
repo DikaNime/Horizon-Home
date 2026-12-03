@@ -5,9 +5,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -66,6 +68,7 @@ import com.example.model.BackdropStyle
 import com.example.model.InstalledApp
 import com.example.model.LauncherSettings
 import com.example.model.OrientationMode
+import com.example.ui.components.rememberConsoleFocusInteraction
 import com.example.ui.theme.ConsoleElectricBlue
 import com.example.ui.theme.ConsoleIceCyan
 import com.example.ui.theme.ConsoleObsidian
@@ -80,7 +83,6 @@ fun ConsoleSettingsOverlay(
     onSelectOrientationMode: (OrientationMode) -> Unit,
     onSelectBackdropStyle: (BackdropStyle) -> Unit,
     onCustomWallpaperPicked: (String?) -> Unit,
-    onToggleParticles: (Boolean) -> Unit,
     onToggleDynamicGlow: (Boolean) -> Unit,
     onToggleShowNames: (Boolean) -> Unit,
     onClearHiddenApps: () -> Unit,
@@ -158,21 +160,32 @@ fun ConsoleSettingsOverlay(
             )
             orientations.forEach { (mode, labelRes, icon) ->
                 val selected = settings.orientationMode == mode
+                val (focusSource, isFocused) = rememberConsoleFocusInteraction()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(14.dp))
                         .background(
-                            if (selected) ConsoleElectricBlue.copy(alpha = 0.28f)
-                            else ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                            when {
+                                isFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
+                                selected -> ConsoleElectricBlue.copy(alpha = 0.28f)
+                                else -> ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                            }
                         )
                         .border(
-                            1.dp,
-                            if (selected) ConsoleIceCyan else Color.White.copy(alpha = 0.14f),
-                            RoundedCornerShape(14.dp)
+                            width = if (isFocused) 2.dp else 1.dp,
+                            color = when {
+                                isFocused -> Color.White
+                                selected -> ConsoleIceCyan
+                                else -> Color.White.copy(alpha = 0.14f)
+                            },
+                            shape = RoundedCornerShape(14.dp)
                         )
-                        .clickable { onSelectOrientationMode(mode) }
+                        .clickable(
+                            interactionSource = focusSource,
+                            indication = LocalIndication.current
+                        ) { onSelectOrientationMode(mode) }
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag("settings_orientation_${mode.name.lowercase()}"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -181,7 +194,7 @@ fun ConsoleSettingsOverlay(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (selected) ConsoleIceCyan else ConsoleTextSecondary,
+                        tint = if (selected || isFocused) ConsoleIceCyan else ConsoleTextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
@@ -216,21 +229,32 @@ fun ConsoleSettingsOverlay(
             )
             themes.forEach { (style, title) ->
                 val selected = settings.backdropStyle == style
+                val (focusSource, isFocused) = rememberConsoleFocusInteraction()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(14.dp))
                         .background(
-                            if (selected) ConsoleElectricBlue.copy(alpha = 0.28f)
-                            else ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                            when {
+                                isFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
+                                selected -> ConsoleElectricBlue.copy(alpha = 0.28f)
+                                else -> ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                            }
                         )
                         .border(
-                            1.dp,
-                            if (selected) ConsoleIceCyan else Color.White.copy(alpha = 0.14f),
-                            RoundedCornerShape(14.dp)
+                            width = if (isFocused) 2.dp else 1.dp,
+                            color = when {
+                                isFocused -> Color.White
+                                selected -> ConsoleIceCyan
+                                else -> Color.White.copy(alpha = 0.14f)
+                            },
+                            shape = RoundedCornerShape(14.dp)
                         )
-                        .clickable { onSelectBackdropStyle(style) }
+                        .clickable(
+                            interactionSource = focusSource,
+                            indication = LocalIndication.current
+                        ) { onSelectBackdropStyle(style) }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -297,13 +321,6 @@ fun ConsoleSettingsOverlay(
             text = "Efek Visual & Tata Letak",
             style = MaterialTheme.typography.titleMedium,
             color = ConsoleTextPrimary
-        )
-
-        SettingSwitchRow(
-            title = "Partikel Cahaya Ambien",
-            subtitle = "Efek partikel emas & cyan mengambang di latar belakang",
-            checked = settings.particlesEnabled,
-            onCheckedChange = onToggleParticles
         )
 
         SettingSwitchRow(
@@ -383,13 +400,24 @@ private fun SettingSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val (focusSource, isFocused) = rememberConsoleFocusInteraction()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(ConsoleSurfaceElevated.copy(alpha = 0.78f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-            .clickable { onCheckedChange(!checked) }
+            .background(
+                if (isFocused) ConsoleElectricBlue.copy(alpha = 0.24f)
+                else ConsoleSurfaceElevated.copy(alpha = 0.78f)
+            )
+            .border(
+                width = if (isFocused) 2.dp else 1.dp,
+                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable(
+                interactionSource = focusSource,
+                indication = LocalIndication.current
+            ) { onCheckedChange(!checked) }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -448,12 +476,7 @@ fun AppOptionsSheet(
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 color = ConsoleTextPrimary
             )
-            Text(
-                text = app.packageName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = ConsoleTextSecondary
-            )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             OptionSheetRow(
                 icon = if (app.isInActiveMenu) Icons.Rounded.RemoveCircleOutline else Icons.Rounded.AddCircleOutline,

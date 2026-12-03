@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,12 +28,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -64,7 +63,6 @@ fun ConsoleTopBar(
     onSelectMenu: (String) -> Unit,
     onLongPressCustomMenu: (ConsoleMenu) -> Unit,
     onAddManualMenu: () -> Unit,
-    onOpenSearch: () -> Unit,
     onOpenControlCenter: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -99,13 +97,25 @@ fun ConsoleTopBar(
                 )
             }
 
+            val (addFocusSource, addFocused) = rememberConsoleFocusInteraction()
             Row(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
-                    .clickable(onClick = onAddManualMenu)
+                    .background(
+                        if (addFocused) Color.White.copy(alpha = 0.22f)
+                        else Color.White.copy(alpha = 0.08f)
+                    )
+                    .border(
+                        width = if (addFocused) 1.5.dp else 1.dp,
+                        color = if (addFocused) ConsoleIceCyan else Color.White.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(50)
+                    )
+                    .clickable(
+                        interactionSource = addFocusSource,
+                        indication = LocalIndication.current,
+                        onClick = onAddManualMenu
+                    )
                     .padding(horizontal = 9.dp, vertical = 4.dp)
                     .testTag("add_manual_menu_button"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -127,40 +137,31 @@ fun ConsoleTopBar(
 
         Spacer(modifier = Modifier.width(6.dp))
 
-        // Right: Compact Search & System Status Pill
+        // Right: Compact System Status Pill (Search moved inside Library)
+        val (ccFocusSource, ccFocused) = rememberConsoleFocusInteraction()
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(50))
+                .background(
+                    if (ccFocused) Color.White.copy(alpha = 0.20f)
+                    else Color.White.copy(alpha = 0.07f)
+                )
+                .border(
+                    width = if (ccFocused) 1.5.dp else 1.dp,
+                    color = if (ccFocused) ConsoleIceCyan else Color.White.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(50)
+                )
+                .clickable(
+                    interactionSource = ccFocusSource,
+                    indication = LocalIndication.current,
+                    onClick = onOpenControlCenter
+                )
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .testTag("top_status_control_center"),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
-                onClick = onOpenSearch,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .testTag("top_search_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = stringResource(R.string.cd_search),
-                    tint = ConsoleTextPrimary,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.07f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
-                    .clickable(onClick = onOpenControlCenter)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .testTag("top_status_control_center"),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 Icon(
                     imageVector = when {
                         !telemetry.isOnline -> Icons.Rounded.WifiOff
@@ -202,7 +203,6 @@ fun ConsoleTopBar(
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = ConsoleTextPrimary
                 )
-            }
         }
     }
 }
@@ -216,8 +216,9 @@ private fun ConsoleMenuTabItem(
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
+    val (focusSource, isFocused) = rememberConsoleFocusInteraction()
     val textColor by animateColorAsState(
-        targetValue = if (selected) ConsoleTextPrimary else ConsoleTextSecondary.copy(alpha = 0.72f),
+        targetValue = if (selected || isFocused) ConsoleTextPrimary else ConsoleTextSecondary.copy(alpha = 0.72f),
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "tabColor"
     )
@@ -226,11 +227,17 @@ private fun ConsoleMenuTabItem(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(10.dp))
+            .then(
+                if (isFocused) Modifier.border(1.5.dp, ConsoleIceCyan, RoundedCornerShape(10.dp))
+                else Modifier
+            )
             .combinedClickable(
+                interactionSource = focusSource,
+                indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(

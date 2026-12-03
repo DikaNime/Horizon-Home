@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefsStore = LauncherPreferencesStore(application.applicationContext)
-    private val repository = AppCatalogRepository(application.applicationContext, prefsStore)
+    private val repository = AppCatalogRepository(application.applicationContext)
 
     private val _activeMenuId = MutableStateFlow(MENU_ID_HOME)
     private val _focusedPackage = MutableStateFlow<String?>(null)
@@ -37,8 +37,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _activeOverlay = MutableStateFlow<LauncherOverlay>(LauncherOverlay.None)
     val activeOverlay: StateFlow<LauncherOverlay> = _activeOverlay.asStateFlow()
 
-    private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+    private val _librarySearchQuery = MutableStateFlow("")
+    val librarySearchQuery: StateFlow<String> = _librarySearchQuery.asStateFlow()
 
     private val _libraryFilter = MutableStateFlow(LibraryFilter.ALL)
     val libraryFilter: StateFlow<LibraryFilter> = _libraryFilter.asStateFlow()
@@ -54,11 +54,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     val uiState: StateFlow<LauncherUiState> = combine(
         repository.observeRawApps(),
-        repository.observeAccentColors(),
+        repository.observeFocusedAccent(),
         repository.observeSystemTelemetry(),
         prefsStore.stateFlow,
         selectionFlow
-    ) { rawApps, accents, telemetry, persisted, selection ->
+    ) { rawApps, focusedAccentPair, telemetry, persisted, selection ->
         val homeMenu = ConsoleMenu(id = MENU_ID_HOME, title = "Home", isDefaultHome = true)
         val allMenus = listOf(homeMenu) + persisted.customMenus
         val activeMenu = allMenus.firstOrNull { it.id == selection.activeMenuId } ?: homeMenu
@@ -70,12 +70,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 raw.packageName in persisted.customMediaPackages -> AppCategory.MEDIA
                 else -> raw.defaultCategory
             }
+            val accent = if (focusedAccentPair != null && focusedAccentPair.first == raw.packageName) {
+                focusedAccentPair.second
+            } else {
+                repository.getCachedAccent(raw.packageName)
+            }
             InstalledApp(
                 packageName = raw.packageName,
                 activityName = raw.activityName,
                 label = raw.label,
                 category = category,
-                accentColorArgb = accents[raw.packageName] ?: 0xFF2E7BFFL,
+                accentColorArgb = accent,
                 isInActiveMenu = raw.packageName in activeMenuPackages,
                 isPinned = raw.packageName in persisted.pinnedPackages,
                 isHidden = raw.packageName in persisted.hiddenPackages,
@@ -96,6 +101,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val focusedApp = shelfApps.firstOrNull { it.packageName == selection.focusedPkg }
             ?: shelfApps.firstOrNull()
 
+        if (focusedApp != null && focusedAccentPair?.first != focusedApp.packageName) {
+            viewModelScope.launch {
+                repository.ensureFocusedAccent(focusedApp.packageName)
+            }
+        }
+
         LauncherUiState.Ready(
             menus = allMenus,
             activeMenu = activeMenu,
@@ -113,6 +124,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = LauncherUiState.Loading
         )
+
+    fun getCachedIcon(packageName: String): ImageBitmap? = repository.getCachedIcon(packageName)
 
     suspend fun loadIcon(packageName: String): ImageBitmap? = repository.getAppIcon(packageName)
 
@@ -152,6 +165,61 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _focusedPackage.value = packageName
     }
 
+    fun focusFirstApp() {
+        val ready = uiState.value as? LauncherUiState.Ready ?: return
+        _focusedPackage.value = ready.shelfApps.firstOrNull()?.packageName
+    }
+
+    fun focusLastApp() {
+        val ready = uiState.value as? LauncherUiState.Ready ?: return
+        _focusedPackage.value = ready.shelfApps.lastOrNull()?.packageName
+    }
+
+    fun focusNextApp(): Boolean {
+        val ready = uiState.value as? LauncherUiState.Ready ?: return false
+        val apps = ready.shelfApps
+        if (apps.isEmpty()) return false
+        val currentIdx = apps.indexOfFirst { it.packageName == ready.focusedApp?.packageName }
+        return if (currentIdx in 0 until apps.lastIndex) {
+            _focusedPackage.value = apps[currentIdx + 1].packageName
+            true
+        } else if (currentIdx < 0) {
+            _focusedPackage.value = apps.first().packageName
+            true
+        } else {
+            false
+        }
+    }
+
+    fun focusPreviousApp(): Boolean {
+        val ready = uiState.value as? LauncherUiState.Ready ?: return false
+        val apps = ready.shelfApps
+        if (apps.isEmpty()) return false
+        val currentIdx = apps.indexOfFirst { it.packageName == ready.focusedApp?.packageName }
+        return if (currentIdx > 0) {
+            _focusedPackage.value = apps[currentIdx - 1].packageName
+            true
+        } else {
+            false
+        }
+    }
+
+    fun selectNextMenu() {
+        val ready = uiState.value as? LauncherUiState.Ready ?: return
+        if (ready.menus.size <= 1) return
+        val idx = ready.menus.indexOfFirst { it.id == ready.activeMenu.id }
+        val nextIdx = if (idx < 0) 0 else (idx + 1) % ready.menus.size
+        selectMenu(ready.menus[nextIdx].id)
+    }
+
+    fun selectPreviousMenu() {
+        val ready = uiState.value as? LauncherUiState.Ready ?: return
+        if (ready.menus.size <= 1) return
+        val idx = ready.menus.indexOfFirst { it.id == ready.activeMenu.id }
+        val prevIdx = if (idx <= 0) ready.menus.lastIndex else idx - 1
+        selectMenu(ready.menus[prevIdx].id)
+    }
+
     fun resetFocusToHome() {
         _activeOverlay.value = LauncherOverlay.None
         _focusedPackage.value = null
@@ -173,10 +241,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun closeOverlay() {
         _activeOverlay.value = LauncherOverlay.None
+        _librarySearchQuery.value = ""
     }
 
-    fun updateSearchQuery(query: String) {
-        _searchQuery.value = query
+    fun updateLibrarySearchQuery(query: String) {
+        _librarySearchQuery.value = query
     }
 
     fun selectLibraryFilter(filter: LibraryFilter) {
@@ -243,12 +312,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setParticlesEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            prefsStore.setParticlesEnabled(enabled)
-        }
-    }
-
     fun setDynamicAccentGlow(enabled: Boolean) {
         viewModelScope.launch {
             prefsStore.setDynamicAccentGlow(enabled)
@@ -277,5 +340,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun openSystemSetting(action: String) {
         repository.openSystemSetting(action)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        repository.release()
     }
 }

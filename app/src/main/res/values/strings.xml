@@ -74,4 +74,10 @@
     <string name="controller_hint_bar">D-Pad/Stik: Pilih • A: Buka • X: Opsi • Y: Pustaka • L1/R1: Menu • Start: Pengaturan</string>
     <string name="launching_game_label">Memulai Game…</string>
     <string name="launching_app_label">Membuka Aplikasi…</string>
+    <string name="settings_subtitle">Personalisasi tampilan, audio, dan sistem konsol</string>
+    <string name="settings_cat_audio">Audio &amp; Suara</string>
+    <string name="settings_cat_display">Layar &amp; Orientasi</string>
+    <string name="settings_cat_backdrop">Tema &amp; Wallpaper</string>
+    <string name="settings_cat_system">Sistem &amp; Donasi</string>
+    <string name="library_count_suffix">aplikasi tersedia</string>
 </resources>

@@ -9,16 +9,26 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,39 +36,38 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.AddCircleOutline
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
-import androidx.compose.material.icons.rounded.Theaters
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -70,33 +79,43 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import com.example.R
-import com.example.model.AppCategory
 import com.example.model.BackdropStyle
-import com.example.model.InstalledApp
 import com.example.model.LauncherSettings
 import com.example.model.OrientationMode
 import com.example.ui.components.rememberConsoleFocusInteraction
+import com.example.ui.theme.ConsoleDeepNavy
 import com.example.ui.theme.ConsoleElectricBlue
 import com.example.ui.theme.ConsoleIceCyan
 import com.example.ui.theme.ConsoleObsidian
+import com.example.ui.theme.ConsoleSoftGold
 import com.example.ui.theme.ConsoleSurfaceElevated
 import com.example.ui.theme.ConsoleTextPrimary
 import com.example.ui.theme.ConsoleTextSecondary
+import kotlin.math.roundToInt
 
 private const val DONATION_EMAIL = "dikanimestudio@gmail.com"
+
+private enum class SettingsCategory {
+    AUDIO,
+    DISPLAY,
+    BACKDROP,
+    SYSTEM
+}
 
 @Composable
 fun ConsoleSettingsOverlay(
@@ -116,6 +135,7 @@ fun ConsoleSettingsOverlay(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.AUDIO) }
     var showDonationDialog by remember { mutableStateOf(false) }
     var copiedDonationEmail by remember { mutableStateOf(false) }
 
@@ -135,54 +155,298 @@ fun ConsoleSettingsOverlay(
         }
     }
 
-    Column(
+    val pickGalleryAction = {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    val openDonationAction = {
+        copiedDonationEmail = false
+        showDonationDialog = true
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(ConsoleObsidian.copy(alpha = 0.94f))
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .displayCutoutPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.action_settings),
-                style = MaterialTheme.typography.headlineMedium,
-                color = ConsoleTextPrimary
-            )
-
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.12f))
-                    .testTag("settings_close_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.cd_close),
-                    tint = ConsoleTextPrimary,
-                    modifier = Modifier.size(18.dp)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        ConsoleDeepNavy.copy(alpha = 0.96f),
+                        ConsoleObsidian.copy(alpha = 0.98f)
+                    )
                 )
+            )
+    ) {
+        val isWideTwoPane = maxWidth >= 600.dp
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .displayCutoutPadding()
+                .padding(horizontal = 20.dp)
+        ) {
+            // Modern PS5 Header Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        ConsoleElectricBlue.copy(alpha = 0.45f),
+                                        ConsoleSurfaceElevated
+                                    )
+                                )
+                            )
+                            .border(1.dp, ConsoleIceCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = null,
+                            tint = ConsoleIceCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.action_settings),
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                            color = ConsoleTextPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_subtitle),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ConsoleTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                        .testTag("settings_close_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_close),
+                        tint = ConsoleTextPrimary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+
+            if (isWideTwoPane) {
+                // PS5 Split-Pane Settings Layout for Landscape / Tablets
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(236.dp)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val categories = listOf(
+                            Triple(
+                                SettingsCategory.AUDIO,
+                                Triple(R.string.settings_cat_audio, Icons.AutoMirrored.Rounded.VolumeUp, ConsoleIceCyan),
+                                if (settings.ps5SoundEnabled) "Aktif • ${(settings.soundVolume * 100f).roundToInt()}%" else "Mati"
+                            ),
+                            Triple(
+                                SettingsCategory.DISPLAY,
+                                Triple(R.string.settings_cat_display, Icons.Rounded.ScreenRotation, ConsoleElectricBlue),
+                                "${settings.orientationMode.shortLabel()}${if (settings.fullscreenMode) " • Penuh" else ""}"
+                            ),
+                            Triple(
+                                SettingsCategory.BACKDROP,
+                                Triple(R.string.settings_cat_backdrop, Icons.Rounded.Wallpaper, Color(0xFF9E7BFF)),
+                                settings.backdropStyle.shortLabel()
+                            ),
+                            Triple(
+                                SettingsCategory.SYSTEM,
+                                Triple(R.string.settings_cat_system, Icons.Rounded.Home, ConsoleSoftGold),
+                                "Launcher & Donasi"
+                            )
+                        )
+
+                        categories.forEach { (category, meta, status) ->
+                            val (titleRes, icon, tint) = meta
+                            SettingsSidebarTile(
+                                title = stringResource(titleRes),
+                                subtitle = status,
+                                icon = icon,
+                                iconTint = tint,
+                                selected = selectedCategory == category,
+                                onClick = { selectedCategory = category }
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(Color.White.copy(alpha = 0.08f))
+                    )
+
+                    AnimatedContent(
+                        targetState = selectedCategory,
+                        transitionSpec = {
+                            (fadeIn(tween(180)) + slideInVertically(tween(200)) { 18 }) togetherWith fadeOut(tween(120))
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        label = "settingsCategoryPane"
+                    ) { category ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            when (category) {
+                                SettingsCategory.AUDIO -> AudioSettingsSection(
+                                    settings = settings,
+                                    onTogglePs5Sound = onTogglePs5Sound,
+                                    onSoundVolumeChange = onSoundVolumeChange,
+                                    onPreviewSound = onPreviewSound
+                                )
+
+                                SettingsCategory.DISPLAY -> DisplaySettingsSection(
+                                    settings = settings,
+                                    onSelectOrientationMode = onSelectOrientationMode,
+                                    onToggleFullscreen = onToggleFullscreen,
+                                    onToggleDynamicGlow = onToggleDynamicGlow,
+                                    onToggleShowNames = onToggleShowNames
+                                )
+
+                                SettingsCategory.BACKDROP -> BackdropSettingsSection(
+                                    settings = settings,
+                                    onSelectBackdropStyle = onSelectBackdropStyle,
+                                    onPickFromGallery = pickGalleryAction,
+                                    onClearCustomWallpaper = { onCustomWallpaperPicked(null) }
+                                )
+
+                                SettingsCategory.SYSTEM -> SystemSettingsSection(
+                                    hiddenCount = hiddenCount,
+                                    onClearHiddenApps = onClearHiddenApps,
+                                    onSetDefaultLauncher = onSetDefaultLauncher,
+                                    onOpenDonation = openDonationAction
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+                    }
+                }
+            } else {
+                // Portrait / Narrow: Clean Glassmorphic Grouped Vertical Feed
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    AudioSettingsSection(
+                        settings = settings,
+                        onTogglePs5Sound = onTogglePs5Sound,
+                        onSoundVolumeChange = onSoundVolumeChange,
+                        onPreviewSound = onPreviewSound
+                    )
+                    DisplaySettingsSection(
+                        settings = settings,
+                        onSelectOrientationMode = onSelectOrientationMode,
+                        onToggleFullscreen = onToggleFullscreen,
+                        onToggleDynamicGlow = onToggleDynamicGlow,
+                        onToggleShowNames = onToggleShowNames
+                    )
+                    BackdropSettingsSection(
+                        settings = settings,
+                        onSelectBackdropStyle = onSelectBackdropStyle,
+                        onPickFromGallery = pickGalleryAction,
+                        onClearCustomWallpaper = { onCustomWallpaperPicked(null) }
+                    )
+                    SystemSettingsSection(
+                        hiddenCount = hiddenCount,
+                        onClearHiddenApps = onClearHiddenApps,
+                        onSetDefaultLauncher = onSetDefaultLauncher,
+                        onOpenDonation = openDonationAction
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
             }
         }
+    }
 
-        // Audio & PS5 Console Sound Setting
-        Text(
-            text = stringResource(R.string.sound_section_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = ConsoleTextPrimary
+    if (showDonationDialog) {
+        DonationDialog(
+            copiedDonationEmail = copiedDonationEmail,
+            onCopyEmail = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("Donation Email", DONATION_EMAIL))
+                copiedDonationEmail = true
+            },
+            onSendEmail = {
+                val emailIntent = Intent(
+                    Intent.ACTION_SENDTO,
+                    Uri.parse("mailto:$DONATION_EMAIL?subject=${Uri.encode("Donasi Horizon Home")}")
+                )
+                runCatching { context.startActivity(emailIntent) }
+            },
+            onShareApp = {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(
+                        Intent.EXTRA_TEXT,
+                        "Coba Horizon Home — Launcher Android modern bergaya PS5 dengan dukungan kontroler!"
+                    )
+                }
+                runCatching { context.startActivity(Intent.createChooser(shareIntent, null)) }
+            },
+            onDismiss = { showDonationDialog = false }
         )
+    }
+}
 
+@Composable
+private fun AudioSettingsSection(
+    settings: LauncherSettings,
+    onTogglePs5Sound: (Boolean) -> Unit,
+    onSoundVolumeChange: (Float) -> Unit,
+    onPreviewSound: () -> Unit
+) {
+    SettingsGroupCard(title = stringResource(R.string.sound_section_title)) {
         SettingSwitchRow(
+            icon = Icons.Rounded.GraphicEq,
+            iconTint = ConsoleIceCyan,
             title = stringResource(R.string.ps5_sound_title),
             subtitle = stringResource(R.string.ps5_sound_subtitle),
             checked = settings.ps5SoundEnabled,
@@ -195,8 +459,8 @@ fun ConsoleSettingsOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(ConsoleSurfaceElevated.copy(alpha = 0.78f))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -207,13 +471,12 @@ fun ConsoleSettingsOverlay(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = null,
-                            tint = ConsoleIceCyan,
-                            modifier = Modifier.size(18.dp)
+                        SettingIconBadge(
+                            icon = if (settings.soundVolume <= 0.02f) Icons.AutoMirrored.Rounded.VolumeOff
+                            else Icons.AutoMirrored.Rounded.VolumeUp,
+                            tint = ConsoleIceCyan
                         )
                         Text(
                             text = stringResource(R.string.ps5_sound_volume_label),
@@ -224,7 +487,11 @@ fun ConsoleSettingsOverlay(
                     Text(
                         text = "${(settings.soundVolume * 100f).roundToInt()}%",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = ConsoleIceCyan
+                        color = ConsoleIceCyan,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(ConsoleIceCyan.copy(alpha = 0.14f))
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
                     )
                 }
 
@@ -236,7 +503,7 @@ fun ConsoleSettingsOverlay(
                     colors = SliderDefaults.colors(
                         thumbColor = Color.White,
                         activeTrackColor = ConsoleIceCyan,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.18f)
+                        inactiveTrackColor = Color.White.copy(alpha = 0.16f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -244,41 +511,49 @@ fun ConsoleSettingsOverlay(
                 )
             }
         }
+    }
+}
 
-        // Forced Portrait / Forced Landscape / Auto Orientation Selector
-        Text(
-            text = stringResource(R.string.orientation_section_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = ConsoleTextPrimary
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+@Composable
+private fun DisplaySettingsSection(
+    settings: LauncherSettings,
+    onSelectOrientationMode: (OrientationMode) -> Unit,
+    onToggleFullscreen: (Boolean) -> Unit,
+    onToggleDynamicGlow: (Boolean) -> Unit,
+    onToggleShowNames: (Boolean) -> Unit
+) {
+    SettingsGroupCard(title = stringResource(R.string.orientation_section_title)) {
+        // Sleek 3-Column PS5 Orientation Tiles
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             val orientations = listOf(
-                Triple(OrientationMode.LANDSCAPE, R.string.orientation_landscape, Icons.Rounded.StayCurrentLandscape),
-                Triple(OrientationMode.PORTRAIT, R.string.orientation_portrait, Icons.Rounded.StayCurrentPortrait),
-                Triple(OrientationMode.AUTO, R.string.orientation_auto, Icons.Rounded.ScreenRotation)
+                Triple(OrientationMode.LANDSCAPE, "Landscape", Icons.Rounded.StayCurrentLandscape),
+                Triple(OrientationMode.PORTRAIT, "Portrait", Icons.Rounded.StayCurrentPortrait),
+                Triple(OrientationMode.AUTO, "Otomatis", Icons.Rounded.ScreenRotation)
             )
-            orientations.forEach { (mode, labelRes, icon) ->
+            orientations.forEach { (mode, shortLabel, icon) ->
                 val selected = settings.orientationMode == mode
                 val (focusSource, isFocused) = rememberConsoleFocusInteraction()
-                Row(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(14.dp))
                         .background(
                             when {
                                 isFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
                                 selected -> ConsoleElectricBlue.copy(alpha = 0.28f)
-                                else -> ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                                else -> Color.White.copy(alpha = 0.05f)
                             }
                         )
                         .border(
-                            width = if (isFocused) 2.dp else 1.dp,
+                            width = if (isFocused || selected) 1.5.dp else 1.dp,
                             color = when {
                                 isFocused -> Color.White
                                 selected -> ConsoleIceCyan
-                                else -> Color.White.copy(alpha = 0.14f)
+                                else -> Color.White.copy(alpha = 0.12f)
                             },
                             shape = RoundedCornerShape(14.dp)
                         )
@@ -286,106 +561,87 @@ fun ConsoleSettingsOverlay(
                             interactionSource = focusSource,
                             indication = LocalIndication.current
                         ) { onSelectOrientationMode(mode) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .padding(horizontal = 8.dp, vertical = 12.dp)
                         .testTag("settings_orientation_${mode.name.lowercase()}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = if (selected || isFocused) ConsoleIceCyan else ConsoleTextSecondary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Text(
-                        text = stringResource(labelRes),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = ConsoleTextPrimary,
-                        modifier = Modifier.weight(1f)
+                        text = shortLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (selected) ConsoleTextPrimary else ConsoleTextSecondary,
+                        maxLines = 1
                     )
-                    if (selected) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = ConsoleIceCyan,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
                 }
             }
-
-            SettingSwitchRow(
-                title = stringResource(R.string.fullscreen_title),
-                subtitle = stringResource(R.string.fullscreen_subtitle),
-                checked = settings.fullscreenMode,
-                onCheckedChange = onToggleFullscreen,
-                modifier = Modifier.testTag("settings_fullscreen_switch")
-            )
         }
 
-        Text(
-            text = "Tema Latar & Gambar Pribadi",
-            style = MaterialTheme.typography.titleMedium,
-            color = ConsoleTextPrimary
+        SettingSwitchRow(
+            icon = Icons.Rounded.Fullscreen,
+            iconTint = ConsoleIceCyan,
+            title = stringResource(R.string.fullscreen_title),
+            subtitle = stringResource(R.string.fullscreen_subtitle),
+            checked = settings.fullscreenMode,
+            onCheckedChange = onToggleFullscreen,
+            modifier = Modifier.testTag("settings_fullscreen_switch")
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val themes = listOf(
-                BackdropStyle.HORIZON_BLUE to "Horizon Blue (Gelombang Bersih)",
-                BackdropStyle.MEDIA_AURORA to "Media Aurora (Cyan & Violet)",
-                BackdropStyle.PURE_OBSIDIAN to "Obsidian Minimalis"
-            )
-            themes.forEach { (style, title) ->
-                val selected = settings.backdropStyle == style
-                val (focusSource, isFocused) = rememberConsoleFocusInteraction()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            when {
-                                isFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
-                                selected -> ConsoleElectricBlue.copy(alpha = 0.28f)
-                                else -> ConsoleSurfaceElevated.copy(alpha = 0.78f)
-                            }
-                        )
-                        .border(
-                            width = if (isFocused) 2.dp else 1.dp,
-                            color = when {
-                                isFocused -> Color.White
-                                selected -> ConsoleIceCyan
-                                else -> Color.White.copy(alpha = 0.14f)
-                            },
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .clickable(
-                            interactionSource = focusSource,
-                            indication = LocalIndication.current
-                        ) { onSelectBackdropStyle(style) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = ConsoleTextPrimary
-                    )
-                    if (selected) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = ConsoleIceCyan,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
+        SettingSwitchRow(
+            icon = Icons.Rounded.AutoAwesome,
+            iconTint = ConsoleSoftGold,
+            title = "Cahaya Aksen Dinamis",
+            subtitle = "Latar menyesuaikan warna ikon aplikasi terpilih",
+            checked = settings.dynamicAccentGlow,
+            onCheckedChange = onToggleDynamicGlow
+        )
 
-            val hasCustomPhoto = !settings.customWallpaperUri.isNullOrBlank() &&
-                settings.backdropStyle == BackdropStyle.CUSTOM_PHOTO
-            val (pickFocusSource, pickFocused) = rememberConsoleFocusInteraction()
+        SettingSwitchRow(
+            icon = Icons.Rounded.Subtitles,
+            iconTint = ConsoleElectricBlue,
+            title = "Tampilkan Nama di Rak",
+            subtitle = "Label teks di bawah kartu aplikasi beranda",
+            checked = settings.showAppNamesOnShelf,
+            onCheckedChange = onToggleShowNames
+        )
+    }
+}
+
+@Composable
+private fun BackdropSettingsSection(
+    settings: LauncherSettings,
+    onSelectBackdropStyle: (BackdropStyle) -> Unit,
+    onPickFromGallery: () -> Unit,
+    onClearCustomWallpaper: () -> Unit
+) {
+    SettingsGroupCard(title = "Tema Latar & Gambar Pribadi") {
+        val themes = listOf(
+            Triple(
+                BackdropStyle.HORIZON_BLUE,
+                "Horizon Blue (Gelombang Bersih)",
+                listOf(ConsoleElectricBlue, ConsoleDeepNavy)
+            ),
+            Triple(
+                BackdropStyle.MEDIA_AURORA,
+                "Media Aurora (Cyan & Violet)",
+                listOf(ConsoleIceCyan, Color(0xFF5D3FD3))
+            ),
+            Triple(
+                BackdropStyle.PURE_OBSIDIAN,
+                "Obsidian Minimalis",
+                listOf(Color(0xFF232B3A), ConsoleObsidian)
+            )
+        )
+        themes.forEach { (style, title, swatchColors) ->
+            val selected = settings.backdropStyle == style
+            val (focusSource, isFocused) = rememberConsoleFocusInteraction()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -393,129 +649,157 @@ fun ConsoleSettingsOverlay(
                     .clip(RoundedCornerShape(14.dp))
                     .background(
                         when {
-                            pickFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
-                            hasCustomPhoto -> ConsoleElectricBlue.copy(alpha = 0.28f)
-                            else -> ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                            isFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
+                            selected -> ConsoleElectricBlue.copy(alpha = 0.25f)
+                            else -> Color.White.copy(alpha = 0.05f)
                         }
                     )
                     .border(
-                        width = if (pickFocused) 2.dp else 1.dp,
+                        width = if (isFocused || selected) 1.5.dp else 1.dp,
                         color = when {
-                            pickFocused -> Color.White
-                            hasCustomPhoto -> ConsoleIceCyan
-                            else -> Color.White.copy(alpha = 0.14f)
+                            isFocused -> Color.White
+                            selected -> ConsoleIceCyan
+                            else -> Color.White.copy(alpha = 0.12f)
                         },
                         shape = RoundedCornerShape(14.dp)
                     )
                     .clickable(
-                        interactionSource = pickFocusSource,
+                        interactionSource = focusSource,
                         indication = LocalIndication.current
-                    ) {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    }
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-                    .testTag("settings_pick_wallpaper"),
+                    ) { onSelectBackdropStyle(style) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PhotoLibrary,
-                    contentDescription = null,
-                    tint = ConsoleIceCyan,
-                    modifier = Modifier.size(18.dp)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brush.linearGradient(swatchColors))
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
                 )
                 Text(
-                    text = stringResource(
-                        if (hasCustomPhoto) R.string.custom_wallpaper_change else R.string.custom_wallpaper_pick
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                     ),
-                    style = MaterialTheme.typography.bodyLarge,
                     color = ConsoleTextPrimary,
                     modifier = Modifier.weight(1f)
                 )
-                if (hasCustomPhoto) {
+                if (selected) {
                     Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
+                        imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
                         tint = ConsoleIceCyan,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            if (!settings.customWallpaperUri.isNullOrBlank()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ConsoleSurfaceElevated.copy(alpha = 0.65f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
-                        .clickable { onCustomWallpaperPicked(null) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                        .testTag("settings_clear_wallpaper"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = null,
-                        tint = ConsoleTextSecondary,
                         modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.custom_wallpaper_reset),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ConsoleTextSecondary
                     )
                 }
             }
         }
 
-        Text(
-            text = "Tampilan Rak & Aksen",
-            style = MaterialTheme.typography.titleMedium,
-            color = ConsoleTextPrimary
-        )
+        val hasCustomPhoto = !settings.customWallpaperUri.isNullOrBlank() &&
+            settings.backdropStyle == BackdropStyle.CUSTOM_PHOTO
+        val (pickFocusSource, pickFocused) = rememberConsoleFocusInteraction()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    when {
+                        pickFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
+                        hasCustomPhoto -> ConsoleElectricBlue.copy(alpha = 0.25f)
+                        else -> Color.White.copy(alpha = 0.05f)
+                    }
+                )
+                .border(
+                    width = if (pickFocused || hasCustomPhoto) 1.5.dp else 1.dp,
+                    color = when {
+                        pickFocused -> Color.White
+                        hasCustomPhoto -> ConsoleIceCyan
+                        else -> Color.White.copy(alpha = 0.12f)
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                )
+                .clickable(
+                    interactionSource = pickFocusSource,
+                    indication = LocalIndication.current,
+                    onClick = onPickFromGallery
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .testTag("settings_pick_wallpaper"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SettingIconBadge(icon = Icons.Rounded.PhotoLibrary, tint = ConsoleIceCyan)
+            Text(
+                text = stringResource(
+                    if (hasCustomPhoto) R.string.custom_wallpaper_change else R.string.custom_wallpaper_pick
+                ),
+                style = MaterialTheme.typography.bodyLarge,
+                color = ConsoleTextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = if (hasCustomPhoto) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = if (hasCustomPhoto) ConsoleIceCyan else ConsoleTextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
 
-        SettingSwitchRow(
-            title = "Cahaya Aksen Dinamis",
-            subtitle = "Latar berubah mengikuti warna ikon aplikasi terpilih",
-            checked = settings.dynamicAccentGlow,
-            onCheckedChange = onToggleDynamicGlow
-        )
+        if (!settings.customWallpaperUri.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                    .clickable(onClick = onClearCustomWallpaper)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("settings_clear_wallpaper"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SettingIconBadge(icon = Icons.Rounded.DeleteOutline, tint = ConsoleTextSecondary)
+                Text(
+                    text = stringResource(R.string.custom_wallpaper_reset),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = ConsoleTextSecondary
+                )
+            }
+        }
+    }
+}
 
-        SettingSwitchRow(
-            title = "Tampilkan Nama di Rak",
-            subtitle = "Label teks di bawah setiap kartu aplikasi",
-            checked = settings.showAppNamesOnShelf,
-            onCheckedChange = onToggleShowNames
-        )
-
+@Composable
+private fun SystemSettingsSection(
+    hiddenCount: Int,
+    onClearHiddenApps: () -> Unit,
+    onSetDefaultLauncher: () -> Unit,
+    onOpenDonation: () -> Unit
+) {
+    SettingsGroupCard(title = stringResource(R.string.settings_cat_system)) {
         if (hiddenCount > 0) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(ConsoleSurfaceElevated.copy(alpha = 0.80f))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
                     .clickable(onClick = onClearHiddenApps)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Restore,
-                    contentDescription = null,
-                    tint = ConsoleIceCyan,
-                    modifier = Modifier.size(18.dp)
-                )
+                SettingIconBadge(icon = Icons.Rounded.Restore, tint = ConsoleIceCyan)
                 Text(
                     text = "Tampilkan $hiddenCount Aplikasi Tersembunyi",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = ConsoleTextPrimary
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ConsoleTextPrimary,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -525,31 +809,27 @@ fun ConsoleSettingsOverlay(
                 .fillMaxWidth()
                 .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(14.dp))
-                .background(ConsoleElectricBlue.copy(alpha = 0.25f))
-                .border(1.dp, ConsoleIceCyan.copy(alpha = 0.50f), RoundedCornerShape(14.dp))
+                .background(ConsoleElectricBlue.copy(alpha = 0.22f))
+                .border(1.dp, ConsoleIceCyan.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
                 .clickable(onClick = onSetDefaultLauncher)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Home,
-                contentDescription = null,
-                tint = ConsoleIceCyan,
-                modifier = Modifier.size(18.dp)
-            )
+            SettingIconBadge(icon = Icons.Rounded.Home, tint = ConsoleIceCyan)
             Text(
                 text = stringResource(R.string.action_set_default_launcher),
-                style = MaterialTheme.typography.labelLarge,
-                color = ConsoleTextPrimary
+                style = MaterialTheme.typography.titleMedium,
+                color = ConsoleTextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = ConsoleIceCyan,
+                modifier = Modifier.size(20.dp)
             )
         }
-
-        Text(
-            text = stringResource(R.string.donation_section_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = ConsoleTextPrimary
-        )
 
         val (donationFocusSource, donationFocused) = rememberConsoleFocusInteraction()
         Row(
@@ -558,32 +838,30 @@ fun ConsoleSettingsOverlay(
                 .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(14.dp))
                 .background(
-                    if (donationFocused) ConsoleElectricBlue.copy(alpha = 0.34f)
-                    else ConsoleSurfaceElevated.copy(alpha = 0.84f)
+                    Brush.horizontalGradient(
+                        colors = if (donationFocused) {
+                            listOf(Color(0xFFFF6B8B).copy(alpha = 0.30f), ConsoleElectricBlue.copy(alpha = 0.36f))
+                        } else {
+                            listOf(Color(0xFFFF6B8B).copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f))
+                        }
+                    )
                 )
                 .border(
                     width = if (donationFocused) 2.dp else 1.dp,
-                    color = if (donationFocused) Color.White else ConsoleIceCyan.copy(alpha = 0.35f),
+                    color = if (donationFocused) Color.White else Color(0xFFFF6B8B).copy(alpha = 0.42f),
                     shape = RoundedCornerShape(14.dp)
                 )
                 .clickable(
                     interactionSource = donationFocusSource,
-                    indication = LocalIndication.current
-                ) {
-                    copiedDonationEmail = false
-                    showDonationDialog = true
-                }
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                    indication = LocalIndication.current,
+                    onClick = onOpenDonation
+                )
+                .padding(horizontal = 12.dp, vertical = 12.dp)
                 .testTag("settings_donation_button"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Favorite,
-                contentDescription = null,
-                tint = Color(0xFFFF6B8B),
-                modifier = Modifier.size(20.dp)
-            )
+            SettingIconBadge(icon = Icons.Rounded.Favorite, tint = Color(0xFFFF6B8B))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.donation_button_title),
@@ -596,102 +874,116 @@ fun ConsoleSettingsOverlay(
                     color = ConsoleTextSecondary
                 )
             }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = ConsoleTextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
         }
-
-        Spacer(modifier = Modifier.height(24.dp))
     }
+}
 
-    if (showDonationDialog) {
-        AlertDialog(
-            onDismissRequest = { showDonationDialog = false },
-            containerColor = ConsoleSurfaceElevated,
-            titleContentColor = ConsoleTextPrimary,
-            textContentColor = ConsoleTextSecondary,
-            title = {
-                Text(
-                    text = stringResource(R.string.donation_dialog_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stringResource(R.string.donation_dialog_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ConsoleTextSecondary
-                    )
+@Composable
+private fun SettingsSidebarTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    iconTint: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                if (selected) ConsoleElectricBlue.copy(alpha = 0.30f)
+                else Color.White.copy(alpha = 0.04f)
+            )
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) Color.White else Color.White.copy(alpha = 0.09f),
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        SettingIconBadge(icon = icon, tint = iconTint)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = ConsoleTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) ConsoleIceCyan else ConsoleTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
 
-                    Text(
-                        text = DONATION_EMAIL,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = ConsoleIceCyan,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ConsoleObsidian.copy(alpha = 0.65f))
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
+@Composable
+private fun SettingsGroupCard(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(ConsoleSurfaceElevated.copy(alpha = 0.64f))
+            .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(22.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = ConsoleIceCyan,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        content()
+    }
+}
 
-                    if (copiedDonationEmail) {
-                        Text(
-                            text = stringResource(R.string.donation_copied_toast),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ConsoleIceCyan
-                        )
-                    }
-
-                    OptionSheetRow(
-                        icon = Icons.Rounded.ContentCopy,
-                        label = stringResource(R.string.donation_copy_email),
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("Donation Email", DONATION_EMAIL))
-                            copiedDonationEmail = true
-                        }
-                    )
-
-                    OptionSheetRow(
-                        icon = Icons.Rounded.Email,
-                        label = stringResource(R.string.donation_send_email),
-                        onClick = {
-                            val emailIntent = Intent(
-                                Intent.ACTION_SENDTO,
-                                Uri.parse("mailto:$DONATION_EMAIL?subject=${Uri.encode("Donasi Horizon Home")}")
-                            )
-                            runCatching { context.startActivity(emailIntent) }
-                        }
-                    )
-
-                    OptionSheetRow(
-                        icon = Icons.Rounded.Share,
-                        label = stringResource(R.string.donation_share_app),
-                        onClick = {
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "Coba Horizon Home — Launcher Android modern bergaya PS5 dengan dukungan kontroler!"
-                                )
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(shareIntent, null)) }
-                        }
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showDonationDialog = false }) {
-                    Text(
-                        text = stringResource(R.string.cd_close),
-                        color = ConsoleIceCyan
-                    )
-                }
-            }
+@Composable
+private fun SettingIconBadge(
+    icon: ImageVector,
+    tint: Color
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(tint.copy(alpha = 0.16f))
+            .border(1.dp, tint.copy(alpha = 0.28f), RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(19.dp)
         )
     }
 }
 
 @Composable
 private fun SettingSwitchRow(
+    icon: ImageVector,
+    iconTint: Color,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -705,21 +997,22 @@ private fun SettingSwitchRow(
             .clip(RoundedCornerShape(14.dp))
             .background(
                 if (isFocused) ConsoleElectricBlue.copy(alpha = 0.24f)
-                else ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                else Color.White.copy(alpha = 0.05f)
             )
             .border(
                 width = if (isFocused) 2.dp else 1.dp,
-                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.14f),
+                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.10f),
                 shape = RoundedCornerShape(14.dp)
             )
             .clickable(
                 interactionSource = focusSource,
                 indication = LocalIndication.current
             ) { onCheckedChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        SettingIconBadge(icon = icon, tint = iconTint)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -743,136 +1036,89 @@ private fun SettingSwitchRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppOptionsSheet(
-    app: InstalledApp,
-    activeMenuTitle: String,
-    onToggleInMenu: () -> Unit,
-    onTogglePin: () -> Unit,
-    onSetCategory: (AppCategory) -> Unit,
-    onToggleHide: () -> Unit,
-    onOpenAppInfo: () -> Unit,
+private fun DonationDialog(
+    copiedDonationEmail: Boolean,
+    onCopyEmail: () -> Unit,
+    onSendEmail: () -> Unit,
+    onShareApp: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    BackHandler(onBack = onDismiss)
-
-    ModalBottomSheet(
+    AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = ConsoleSurfaceElevated,
-        contentColor = ConsoleTextPrimary
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        titleContentColor = ConsoleTextPrimary,
+        textContentColor = ConsoleTextSecondary,
+        title = {
             Text(
-                text = app.label,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = ConsoleTextPrimary
+                text = stringResource(R.string.donation_dialog_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
             )
-            Spacer(modifier = Modifier.height(6.dp))
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.donation_dialog_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ConsoleTextSecondary
+                )
 
-            OptionSheetRow(
-                icon = if (app.isInActiveMenu) Icons.Rounded.RemoveCircleOutline else Icons.Rounded.AddCircleOutline,
-                label = if (app.isInActiveMenu) {
-                    "Hapus dari $activeMenuTitle"
-                } else {
-                    "Tambahkan ke $activeMenuTitle"
-                },
-                onClick = {
-                    onToggleInMenu()
-                    onDismiss()
-                }
-            )
-            OptionSheetRow(
-                icon = Icons.Rounded.PushPin,
-                label = stringResource(
-                    if (app.isPinned) R.string.unpin_from_front else R.string.pin_to_front
-                ),
-                onClick = {
-                    onTogglePin()
-                    onDismiss()
-                }
-            )
-            OptionSheetRow(
-                icon = Icons.Rounded.SportsEsports,
-                label = stringResource(R.string.move_to_games),
-                onClick = {
-                    onSetCategory(AppCategory.GAME)
-                    onDismiss()
-                }
-            )
-            OptionSheetRow(
-                icon = Icons.Rounded.Theaters,
-                label = stringResource(R.string.move_to_media),
-                onClick = {
-                    onSetCategory(AppCategory.MEDIA)
-                    onDismiss()
-                }
-            )
-            OptionSheetRow(
-                icon = Icons.Rounded.Apps,
-                label = "Tandai sebagai Utilitas",
-                onClick = {
-                    onSetCategory(AppCategory.UTILITY)
-                    onDismiss()
-                }
-            )
-            OptionSheetRow(
-                icon = Icons.Rounded.VisibilityOff,
-                label = stringResource(
-                    if (app.isHidden) R.string.unhide_app else R.string.hide_app
-                ),
-                onClick = {
-                    onToggleHide()
-                    onDismiss()
-                }
-            )
-            OptionSheetRow(
-                icon = Icons.Rounded.Info,
-                label = stringResource(R.string.app_info),
-                onClick = {
-                    onOpenAppInfo()
-                    onDismiss()
-                }
-            )
+                Text(
+                    text = DONATION_EMAIL,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = ConsoleIceCyan,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ConsoleObsidian.copy(alpha = 0.65f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
 
-            Spacer(modifier = Modifier.height(12.dp))
+                if (copiedDonationEmail) {
+                    Text(
+                        text = stringResource(R.string.donation_copied_toast),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ConsoleIceCyan
+                    )
+                }
+
+                OverlaySheetActionRow(
+                    icon = Icons.Rounded.ContentCopy,
+                    label = stringResource(R.string.donation_copy_email),
+                    onClick = onCopyEmail
+                )
+                OverlaySheetActionRow(
+                    icon = Icons.Rounded.Email,
+                    label = stringResource(R.string.donation_send_email),
+                    onClick = onSendEmail
+                )
+                OverlaySheetActionRow(
+                    icon = Icons.Rounded.Share,
+                    label = stringResource(R.string.donation_share_app),
+                    onClick = onShareApp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.cd_close),
+                    color = ConsoleIceCyan
+                )
+            }
         }
-    }
+    )
 }
 
-@Composable
-private fun OptionSheetRow(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = ConsoleIceCyan,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = ConsoleTextPrimary
-        )
-    }
+private fun OrientationMode.shortLabel(): String = when (this) {
+    OrientationMode.LANDSCAPE -> "Landscape"
+    OrientationMode.PORTRAIT -> "Portrait"
+    OrientationMode.AUTO -> "Otomatis"
+}
+
+private fun BackdropStyle.shortLabel(): String = when (this) {
+    BackdropStyle.HORIZON_BLUE -> "Horizon Blue"
+    BackdropStyle.MEDIA_AURORA -> "Media Aurora"
+    BackdropStyle.PURE_OBSIDIAN -> "Obsidian"
+    BackdropStyle.CUSTOM_PHOTO -> "Foto Galeri"
 }

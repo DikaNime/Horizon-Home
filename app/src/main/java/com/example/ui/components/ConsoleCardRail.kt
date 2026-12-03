@@ -15,9 +15,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -53,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,16 +103,15 @@ fun ConsoleCardRail(
     onLongPressApp: (InstalledApp) -> Unit,
     onOpenAddToHome: () -> Unit,
     onOpenLibrary: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val listState = rememberLazyListState()
-    val snapFlingBehavior = rememberSnapFlingBehavior(
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    snapFlingBehavior: FlingBehavior = rememberSnapFlingBehavior(
         lazyListState = listState,
         snapPosition = SnapPosition.Start
-    )
-
-    var sawUserScroll by remember { mutableStateOf(false) }
-    var isProgrammaticScroll by remember { mutableStateOf(false) }
+    ),
+    externalScrollInteractionSource: InteractionSource? = null
+) {
+    var sawUserDrag by remember { mutableStateOf(false) }
     var touchLockedTargetIndex by remember { mutableIntStateOf(-1) }
 
     val latestApps by rememberUpdatedState(apps)
@@ -125,6 +128,7 @@ fun ConsoleCardRail(
         ShelfActionTile.LIBRARY -> apps.size + 1
         null -> focusedAppIndex
     }
+    val latestTargetScrollIndex by rememberUpdatedState(targetScrollIndex)
 
     fun lockSelectionAtIndex(index: Int) {
         val currentApps = latestApps
@@ -139,43 +143,46 @@ fun ConsoleCardRail(
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
             if (interaction is DragInteraction.Start) {
-                sawUserScroll = true
+                sawUserDrag = true
             }
         }
     }
 
-    // Single-owner settle listener: snaps cleanly to left notch-safe anchor with zero double jump
+    LaunchedEffect(externalScrollInteractionSource) {
+        externalScrollInteractionSource?.interactions?.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                sawUserDrag = true
+            }
+        }
+    }
+
+    // Single-owner post-drag settle listener: snaps & locks cleanly with zero drift or bounce
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
             .distinctUntilChanged()
             .collect { scrolling ->
-                if (scrolling) {
-                    if (!isProgrammaticScroll) {
-                        sawUserScroll = true
-                    }
-                } else if (sawUserScroll) {
-                    sawUserScroll = false
+                if (!scrolling && sawUserDrag) {
+                    sawUserDrag = false
                     val visible = listState.layoutInfo.visibleItemsInfo
                     val anchorItem = visible.minByOrNull { abs(it.offset) }
                     if (anchorItem != null) {
                         val totalCount = latestApps.size + 2
                         val snappedIdx = anchorItem.index.coerceIn(0, (totalCount - 1).coerceAtLeast(0))
-                        touchLockedTargetIndex = snappedIdx
-                        lockSelectionAtIndex(snappedIdx)
-                        if (listState.firstVisibleItemIndex != snappedIdx || listState.firstVisibleItemScrollOffset != 0) {
-                            isProgrammaticScroll = true
-                            try {
-                                listState.animateScrollToItem(index = snappedIdx, scrollOffset = 0)
-                            } finally {
-                                isProgrammaticScroll = false
-                            }
+                        if (snappedIdx != latestTargetScrollIndex) {
+                            touchLockedTargetIndex = snappedIdx
                         }
+                        lockSelectionAtIndex(snappedIdx)
+                        smoothGlideToIndex(
+                            listState = listState,
+                            targetIndex = snappedIdx,
+                            durationNanos = 205_000_000L
+                        )
                     }
                 }
             }
     }
 
-    // Smooth PS5 horizontal glide for D-Pad, Stick, and Taps
+    // Frame-locked PS5 horizontal glide for taps, D-Pad, and Stick — zero overshoot when tiles resize
     LaunchedEffect(targetScrollIndex) {
         if (targetScrollIndex < 0) return@LaunchedEffect
         if (touchLockedTargetIndex == targetScrollIndex) {
@@ -183,13 +190,12 @@ fun ConsoleCardRail(
             return@LaunchedEffect
         }
         touchLockedTargetIndex = -1
-        if (!sawUserScroll) {
-            isProgrammaticScroll = true
-            try {
-                listState.animateScrollToItem(index = targetScrollIndex, scrollOffset = 0)
-            } finally {
-                isProgrammaticScroll = false
-            }
+        if (!sawUserDrag) {
+            smoothGlideToIndex(
+                listState = listState,
+                targetIndex = targetScrollIndex,
+                durationNanos = 240_000_000L
+            )
         }
     }
 
@@ -322,10 +328,10 @@ private fun ConsoleAppTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    // Synchronized PS5 ease-out growth/shrink so left/right transitions stay silky smooth
+    // Finishes slightly before the 240ms glide so the final lock settles with zero layout shift
     val animatedSize by animateDpAsState(
         targetValue = if (isFocused) focusedTileSize else unfocusedTileSize,
-        animationSpec = tween(durationMillis = 220, easing = Ps5EaseOut),
+        animationSpec = tween(durationMillis = 185, easing = Ps5EaseOut),
         label = "ps5TileSize"
     )
     val ringAlpha by animateFloatAsState(
@@ -468,7 +474,7 @@ private fun ConsoleActionEndTile(
 ) {
     val animatedSize by animateDpAsState(
         targetValue = if (isFocused) focusedTileSize else unfocusedTileSize,
-        animationSpec = tween(durationMillis = 220, easing = Ps5EaseOut),
+        animationSpec = tween(durationMillis = 185, easing = Ps5EaseOut),
         label = "ps5ActionTileSize"
     )
     val ringAlpha by animateFloatAsState(
@@ -601,6 +607,52 @@ fun AppIconImage(
                 tint = ConsoleTextSecondary,
                 modifier = Modifier.size(iconSize * 0.55f)
             )
+        }
+    }
+}
+
+private suspend fun smoothGlideToIndex(
+    listState: LazyListState,
+    targetIndex: Int,
+    durationNanos: Long
+) {
+    val initialItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+    if (initialItem == null) {
+        listState.animateScrollToItem(index = targetIndex, scrollOffset = 0)
+        return
+    }
+
+    val startOffset = initialItem.offset.toFloat()
+    listState.scroll {
+        var startFrameNanos = -1L
+        while (true) {
+            val finished = withFrameNanos { frameNanos ->
+                if (startFrameNanos < 0L) {
+                    startFrameNanos = frameNanos
+                }
+                val fraction = ((frameNanos - startFrameNanos).toFloat() / durationNanos).coerceIn(0f, 1f)
+                val eased = Ps5EaseOut.transform(fraction)
+                val desiredOffset = startOffset * (1f - eased)
+                val currentItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+                if (currentItem != null) {
+                    val delta = currentItem.offset.toFloat() - desiredOffset
+                    val shouldScroll = when {
+                        abs(startOffset) <= 4f -> abs(delta) > 0.25f
+                        startOffset > 0f -> delta > 0.25f
+                        else -> delta < -0.25f
+                    }
+                    if (shouldScroll) {
+                        scrollBy(delta)
+                    }
+                }
+                fraction >= 1f
+            }
+            if (finished) break
+        }
+
+        val finalItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+        if (finalItem != null && abs(finalItem.offset) > 1) {
+            scrollBy(finalItem.offset.toFloat())
         }
     }
 }

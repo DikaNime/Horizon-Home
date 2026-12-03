@@ -13,9 +13,16 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -61,6 +68,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -438,11 +446,31 @@ fun HorizonHomeScreen(
                         }
                     }
 
-                    // Main PS5 Dashboard Stage — touch & hold open area for ~1.1s opens Settings
+                    val shelfListState = rememberLazyListState()
+                    val shelfFlingBehavior = rememberSnapFlingBehavior(
+                        lazyListState = shelfListState,
+                        snapPosition = SnapPosition.Start
+                    )
+                    val externalShelfInteractionSource = remember { MutableInteractionSource() }
+                    val layoutDirection = LocalLayoutDirection.current
+
+                    // Main PS5 Dashboard Stage — swipe horizontally anywhere to glide shelf, or hold open space for Settings
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer { alpha = homeAlpha.value }
+                            .scrollable(
+                                state = shelfListState,
+                                orientation = Orientation.Horizontal,
+                                enabled = activeOverlay is LauncherOverlay.None && !showAddMenuDialog && editingMenu == null,
+                                reverseDirection = ScrollableDefaults.reverseDirection(
+                                    layoutDirection = layoutDirection,
+                                    orientation = Orientation.Horizontal,
+                                    reverseScrolling = false
+                                ),
+                                flingBehavior = shelfFlingBehavior,
+                                interactionSource = externalShelfInteractionSource
+                            )
                             .pointerInput(activeOverlay) {
                                 if (activeOverlay !is LauncherOverlay.None) return@pointerInput
                                 val touchSlop = viewConfiguration.touchSlop
@@ -551,7 +579,10 @@ fun HorizonHomeScreen(
                                         onLaunchApp = viewModel::launchApp,
                                         onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
                                         onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
-                                        onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) }
+                                        onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) },
+                                        listState = shelfListState,
+                                        snapFlingBehavior = shelfFlingBehavior,
+                                        externalScrollInteractionSource = externalShelfInteractionSource
                                     )
                                 }
                             }

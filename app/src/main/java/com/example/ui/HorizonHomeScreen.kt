@@ -230,6 +230,12 @@ fun HorizonHomeScreen(
         }
     }
 
+    LaunchedEffect(readyState?.shelfApps?.isEmpty(), focusedActionTile) {
+        if (readyState != null && readyState.shelfApps.isEmpty() && focusedActionTile == null) {
+            focusedActionTile = ShelfActionTile.ADD_APP
+        }
+    }
+
     // As a real Android home launcher, Back on the root home screen stays on Home
     BackHandler(
         enabled = readyState?.hasCompletedSetup == true &&
@@ -238,7 +244,7 @@ fun HorizonHomeScreen(
             editingMenu == null
     ) {
         homeFocusZone = HomeFocusZone.SHELF
-        focusedActionTile = null
+        focusedActionTile = if (readyState?.shelfApps.isNullOrEmpty()) ShelfActionTile.ADD_APP else null
         focusManager.clearFocus(force = true)
         viewModel.resetFocusToHome()
     }
@@ -278,16 +284,24 @@ fun HorizonHomeScreen(
                 when (keyEvent.key) {
                     Key.ButtonL1, Key.PageUp -> {
                         homeFocusZone = HomeFocusZone.SHELF
-                        focusedActionTile = null
+                        if (currentReady.menus.size > 1) {
+                            focusedActionTile = null
+                            viewModel.selectPreviousMenu()
+                        } else if (currentReady.shelfApps.isEmpty() && focusedActionTile == null) {
+                            focusedActionTile = ShelfActionTile.ADD_APP
+                        }
                         focusManager.clearFocus(force = true)
-                        viewModel.selectPreviousMenu()
                         return@onPreviewKeyEvent true
                     }
                     Key.ButtonR1, Key.PageDown -> {
                         homeFocusZone = HomeFocusZone.SHELF
-                        focusedActionTile = null
+                        if (currentReady.menus.size > 1) {
+                            focusedActionTile = null
+                            viewModel.selectNextMenu()
+                        } else if (currentReady.shelfApps.isEmpty() && focusedActionTile == null) {
+                            focusedActionTile = ShelfActionTile.ADD_APP
+                        }
                         focusManager.clearFocus(force = true)
-                        viewModel.selectNextMenu()
                         return@onPreviewKeyEvent true
                     }
                     Key.ButtonX -> {
@@ -589,7 +603,11 @@ fun HorizonHomeScreen(
                                     settingsFocusRequester = settingsFocusRequester,
                                     onSelectMenu = { menuId ->
                                         homeFocusZone = HomeFocusZone.SHELF
-                                        focusedActionTile = null
+                                        focusedActionTile = if (menuId == state.activeMenu.id && state.shelfApps.isEmpty()) {
+                                            ShelfActionTile.ADD_APP
+                                        } else {
+                                            null
+                                        }
                                         viewModel.selectMenu(menuId)
                                     },
                                     onLongPressCustomMenu = {
@@ -623,9 +641,10 @@ fun HorizonHomeScreen(
                                         getCachedIcon = viewModel::getCachedIcon,
                                         loadIcon = viewModel::loadIcon,
                                         onFocusApp = {
+                                            val returningFromAction = focusedActionTile != null
                                             homeFocusZone = HomeFocusZone.SHELF
                                             focusedActionTile = null
-                                            viewModel.focusApp(it.packageName)
+                                            viewModel.focusApp(it.packageName, forceSound = returningFromAction)
                                         },
                                         onFocusActionTile = { tile ->
                                             homeFocusZone = HomeFocusZone.SHELF

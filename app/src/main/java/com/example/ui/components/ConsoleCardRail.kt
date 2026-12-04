@@ -136,18 +136,25 @@ fun ConsoleCardRail(
     var pendingUserSnap by remember { mutableStateOf(false) }
     var isProgrammaticGlide by remember { mutableStateOf(false) }
     var glideJob by remember { mutableStateOf<Job?>(null) }
+    var activeGlideToken by remember { mutableIntStateOf(0) }
     var touchLockedTargetIndex by remember { mutableIntStateOf(-1) }
 
     val latestApps by rememberUpdatedState(apps)
     val latestOnFocusApp by rememberUpdatedState(onFocusApp)
     val latestOnFocusActionTile by rememberUpdatedState(onFocusActionTile)
 
-    val focusedAppIndex = if (focusedActionTile == null) {
+    val effectiveActionTile = when {
+        focusedActionTile != null -> focusedActionTile
+        apps.isEmpty() -> ShelfActionTile.ADD_APP
+        else -> null
+    }
+
+    val focusedAppIndex = if (effectiveActionTile == null) {
         apps.indexOfFirst { it.packageName == focusedApp?.packageName }
     } else {
         -1
     }
-    val targetScrollIndex = when (focusedActionTile) {
+    val targetScrollIndex = when (effectiveActionTile) {
         ShelfActionTile.ADD_APP -> apps.size
         ShelfActionTile.LIBRARY -> apps.size + 1
         null -> focusedAppIndex
@@ -155,6 +162,7 @@ fun ConsoleCardRail(
     val latestTargetScrollIndex by rememberUpdatedState(targetScrollIndex)
 
     fun startSmoothGlide(targetIdx: Int, durationNanos: Long) {
+        val token = ++activeGlideToken
         glideJob?.cancel()
         glideJob = scope.launch {
             isProgrammaticGlide = true
@@ -165,7 +173,9 @@ fun ConsoleCardRail(
                     durationNanos = durationNanos
                 )
             } finally {
-                isProgrammaticGlide = false
+                if (activeGlideToken == token) {
+                    isProgrammaticGlide = false
+                }
             }
         }
     }
@@ -184,6 +194,7 @@ fun ConsoleCardRail(
         listState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
                 is DragInteraction.Start -> {
+                    activeGlideToken++
                     glideJob?.cancel()
                     isProgrammaticGlide = false
                     activeDragCount++
@@ -200,6 +211,7 @@ fun ConsoleCardRail(
         externalScrollInteractionSource?.interactions?.collect { interaction ->
             when (interaction) {
                 is DragInteraction.Start -> {
+                    activeGlideToken++
                     glideJob?.cancel()
                     isProgrammaticGlide = false
                     activeDragCount++
@@ -251,6 +263,7 @@ fun ConsoleCardRail(
         val menuChanged = lastMenuId != activeMenuId
         lastMenuId = activeMenuId
         if (menuChanged) {
+            activeGlideToken++
             glideJob?.cancel()
             pendingUserSnap = false
             touchLockedTargetIndex = -1
@@ -270,10 +283,12 @@ fun ConsoleCardRail(
         }
 
         if (targetScrollIndex < 0) return@LaunchedEffect
-        pendingUserSnap = false
         if (touchLockedTargetIndex == targetScrollIndex) {
             touchLockedTargetIndex = -1
             return@LaunchedEffect
+        }
+        if (activeDragCount == 0) {
+            pendingUserSnap = false
         }
         touchLockedTargetIndex = -1
         startSmoothGlide(targetScrollIndex, durationNanos = 350_000_000L)
@@ -290,7 +305,7 @@ fun ConsoleCardRail(
         label = "ps5BorderAngle"
     )
 
-    val selectedLabel = when (focusedActionTile) {
+    val selectedLabel = when (effectiveActionTile) {
         ShelfActionTile.ADD_APP -> stringResource(R.string.add_app_to_home)
         ShelfActionTile.LIBRARY -> stringResource(R.string.action_library)
         null -> focusedApp?.label
@@ -316,7 +331,15 @@ fun ConsoleCardRail(
             else -> 56.dp
         }
         val startLockPadding = if (isPortraitLayout) 52.dp else 58.dp
-        val endLockPadding = (maxWidth - focusedTileSize - startLockPadding).coerceAtLeast(24.dp)
+        val isAddFocused = effectiveActionTile == ShelfActionTile.ADD_APP
+        val isLibFocused = effectiveActionTile == ShelfActionTile.LIBRARY
+        val libraryTileSize by animateDpAsState(
+            targetValue = if (isLibFocused) focusedTileSize else unfocusedTileSize,
+            animationSpec = tween(durationMillis = 280, easing = Ps5EaseOut),
+            label = "ps5LibraryTileSize"
+        )
+        // Track the last tile's live width so Library can always glide/snap cleanly to offset 0
+        val endLockPadding = (maxWidth - libraryTileSize - startLockPadding).coerceAtLeast(24.dp)
 
         Column(modifier = Modifier.fillMaxWidth()) {
             LazyRow(
@@ -339,7 +362,7 @@ fun ConsoleCardRail(
                     key = { _, item -> item.packageName },
                     contentType = { _, _ -> "shelf_app" }
                 ) { _, app ->
-                    val isFocused = focusedActionTile == null && app.packageName == focusedApp?.packageName
+                    val isFocused = effectiveActionTile == null && app.packageName == focusedApp?.packageName
                     ConsoleAppTile(
                         app = app,
                         isFocused = isFocused,
@@ -357,7 +380,6 @@ fun ConsoleCardRail(
                 }
 
                 item(key = "add_app_tile", contentType = "action_tile") {
-                    val isAddFocused = focusedActionTile == ShelfActionTile.ADD_APP
                     ConsoleActionEndTile(
                         icon = Icons.Rounded.Add,
                         contentDescription = stringResource(R.string.add_app_to_home),
@@ -365,10 +387,10 @@ fun ConsoleCardRail(
                         unfocusedTileSize = unfocusedTileSize,
                         isFocused = isAddFocused,
                         isShelfActive = isShelfActive,
-                        highlighted = apps.isEmpty(),
+                        highlighted = false,
                         borderAngleState = borderAngleState,
                         onClick = {
-                            if (isAddFocused || apps.isEmpty()) onOpenAddToHome()
+                            if (isAddFocused) onOpenAddToHome()
                             else onFocusActionTile(ShelfActionTile.ADD_APP)
                         },
                         modifier = Modifier.testTag("shelf_add_app_tile")
@@ -376,7 +398,6 @@ fun ConsoleCardRail(
                 }
 
                 item(key = "library_end_tile", contentType = "action_tile") {
-                    val isLibFocused = focusedActionTile == ShelfActionTile.LIBRARY
                     ConsoleActionEndTile(
                         icon = Icons.Rounded.GridView,
                         contentDescription = stringResource(R.string.cd_library),
@@ -386,6 +407,7 @@ fun ConsoleCardRail(
                         isShelfActive = isShelfActive,
                         highlighted = false,
                         borderAngleState = borderAngleState,
+                        forcedAnimatedSize = libraryTileSize,
                         onClick = {
                             if (isLibFocused) onOpenLibrary()
                             else onFocusActionTile(ShelfActionTile.LIBRARY)
@@ -605,13 +627,15 @@ private fun ConsoleActionEndTile(
     highlighted: Boolean,
     borderAngleState: State<Float>,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    forcedAnimatedSize: Dp? = null
 ) {
-    val animatedSize by animateDpAsState(
+    val ownAnimatedSize by animateDpAsState(
         targetValue = if (isFocused) focusedTileSize else unfocusedTileSize,
         animationSpec = tween(durationMillis = 280, easing = Ps5EaseOut),
         label = "ps5ActionTileSize"
     )
+    val animatedSize = forcedAnimatedSize ?: ownAnimatedSize
     val ringAlpha by animateFloatAsState(
         targetValue = when {
             isFocused && isShelfActive -> 1f

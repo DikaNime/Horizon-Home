@@ -233,8 +233,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun focusApp(packageName: String) {
-        if (_focusedPackage.value != packageName) {
+    fun focusApp(packageName: String, forceSound: Boolean = false) {
+        if (forceSound || _focusedPackage.value != packageName) {
             soundEngine.playNavTick()
             _focusedPackage.value = packageName
         }

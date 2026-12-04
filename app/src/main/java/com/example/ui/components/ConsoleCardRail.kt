@@ -290,9 +290,6 @@ fun ConsoleCardRail(
         label = "ps5BorderAngle"
     )
 
-    val focusedTileSize = if (isCompactHeight) 74.dp else 88.dp
-    val unfocusedTileSize = if (isCompactHeight) 48.dp else 56.dp
-
     val selectedLabel = when (focusedActionTile) {
         ShelfActionTile.ADD_APP -> stringResource(R.string.add_app_to_home)
         ShelfActionTile.LIBRARY -> stringResource(R.string.action_library)
@@ -306,6 +303,18 @@ fun ConsoleCardRail(
             .focusProperties { canFocus = false }
     ) {
         val isPortraitLayout = maxWidth < 560.dp
+        val focusedTileSize = when {
+            !isPortraitLayout && isCompactHeight -> 86.dp
+            !isPortraitLayout -> 94.dp
+            isCompactHeight -> 78.dp
+            else -> 88.dp
+        }
+        val unfocusedTileSize = when {
+            !isPortraitLayout && isCompactHeight -> 56.dp
+            !isPortraitLayout -> 62.dp
+            isCompactHeight -> 50.dp
+            else -> 56.dp
+        }
         val startLockPadding = if (isPortraitLayout) 52.dp else 58.dp
         val endLockPadding = (maxWidth - focusedTileSize - startLockPadding).coerceAtLeast(24.dp)
 
@@ -558,7 +567,7 @@ private fun ConsoleAppTile(
                 contentDescription = app.label,
                 getCachedIcon = getCachedIcon,
                 loadIcon = loadIcon,
-                iconSize = animatedSize * (if (isFocused) 0.70f else 0.62f)
+                iconSize = animatedSize * (if (isFocused) 0.74f else 0.66f)
             )
         }
 

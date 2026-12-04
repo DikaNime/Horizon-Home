@@ -400,10 +400,10 @@ fun ConsoleLibraryOverlay(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 96.dp),
+                    columns = GridCells.Adaptive(minSize = 78.dp),
                     contentPadding = PaddingValues(top = 2.dp, bottom = 36.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(
@@ -507,7 +507,7 @@ private fun LibraryAppGridItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.verticalGradient(
                     colors = if (isFocused) {
@@ -526,7 +526,7 @@ private fun LibraryAppGridItem(
             .border(
                 width = if (isFocused) 2.dp else 1.dp,
                 color = if (isFocused) Color.White else Color.White.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(20.dp)
+                shape = RoundedCornerShape(16.dp)
             )
             .combinedClickable(
                 interactionSource = focusSource,
@@ -534,13 +534,13 @@ private fun LibraryAppGridItem(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(horizontal = 8.dp, vertical = 12.dp)
+            .padding(horizontal = 6.dp, vertical = 9.dp)
             .testTag("library_app_${app.packageName}")
     ) {
         Box(
             modifier = Modifier
-                .size(58.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(13.dp))
                 .background(Color.White.copy(alpha = if (isFocused) 0.16f else 0.07f)),
             contentAlignment = Alignment.Center
         ) {
@@ -549,7 +549,7 @@ private fun LibraryAppGridItem(
                 contentDescription = app.label,
                 getCachedIcon = getCachedIcon,
                 loadIcon = loadIcon,
-                iconSize = 44.dp
+                iconSize = 36.dp
             )
             if (app.isHidden) {
                 Box(
@@ -586,11 +586,11 @@ private fun LibraryAppGridItem(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = app.label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
             color = ConsoleTextPrimary,
             maxLines = 2,
             minLines = 2,

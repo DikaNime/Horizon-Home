@@ -38,10 +38,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -80,11 +85,36 @@ fun ConsoleTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Clean borderless PS5 tabs (no underline, no focus border, pure L1/R1 switching) + "+" icon
+        // Left: Clean borderless PS5 tabs with smooth left/right edge fade when scrolled or clipped
+        val tabsScrollState = rememberScrollState()
         Row(
             modifier = Modifier
                 .weight(1f)
-                .horizontalScroll(rememberScrollState())
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+                .drawWithContent {
+                    drawContent()
+                    val w = size.width
+                    if (w > 8f && tabsScrollState.maxValue > 0) {
+                        val leftFadeFactor = (tabsScrollState.value / 28f).coerceIn(0f, 1f)
+                        val rightFadeFactor = ((tabsScrollState.maxValue - tabsScrollState.value) / 28f).coerceIn(0f, 1f)
+                        if (leftFadeFactor > 0.01f || rightFadeFactor > 0.01f) {
+                            val leftStop = (24.dp.toPx() / w).coerceIn(0.01f, 0.25f)
+                            val rightStop = (1f - (28.dp.toPx() / w)).coerceIn(0.75f, 0.99f)
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    0.0f to Color.Black.copy(alpha = 1f - leftFadeFactor),
+                                    leftStop to Color.Black,
+                                    rightStop to Color.Black,
+                                    1.0f to Color.Black.copy(alpha = 1f - rightFadeFactor)
+                                ),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
+                    }
+                }
+                .horizontalScroll(tabsScrollState)
                 .focusProperties { canFocus = false },
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically

@@ -77,8 +77,8 @@
     <string name="settings_cat_backdrop">Tema &amp; Wallpaper</string>
     <string name="settings_cat_system">Sistem &amp; Dukungan</string>
     <string name="library_count_suffix">aplikasi tersedia</string>
-    <string name="particles_title">Partikel Cahaya PS5</string>
-    <string name="particles_subtitle">Titik cahaya kecil dan halus di layar utama</string>
+    <string name="particles_title">Efek Partikel dan Wave Line</string>
+    <string name="particles_subtitle">Garis gelombang dan partikel cahaya halus di layar utama</string>
     <string name="cd_toggle_menu_fullscreen">Perluas ke layar penuh</string>
     <string name="menu_fullscreen_expand">Layar Penuh</string>
     <string name="menu_fullscreen_collapse">Mode Ringkas</string>

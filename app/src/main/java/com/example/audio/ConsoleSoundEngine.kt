@@ -68,8 +68,9 @@ class ConsoleSoundEngine(context: Context) {
                 File(appContext.cacheDir, "ps5_sfx_v2").deleteRecursively()
                 File(appContext.cacheDir, "ps5_sfx_v3").deleteRecursively()
                 File(appContext.cacheDir, "ps5_sfx_v4").deleteRecursively()
+                File(appContext.cacheDir, "ps5_sfx_v5").deleteRecursively()
 
-                val dir = File(appContext.cacheDir, "ps5_sfx_v5").apply { mkdirs() }
+                val dir = File(appContext.cacheDir, "ps5_sfx_v6").apply { mkdirs() }
                 navTickId = loadOrCreate(dir, "nav_tick.wav") { buildNavTickSamples() }
                 confirmId = loadOrCreate(dir, "confirm.wav") { buildConfirmSamples() }
                 backId = loadOrCreate(dir, "back.wav") { buildBackSamples() }
@@ -134,7 +135,7 @@ class ConsoleSoundEngine(context: Context) {
         return 0.5 * (1.0 - cos(PI * (remainingSamples / releaseSamples)))
     }
 
-    private fun finalizeWarmLoudness(raw: DoubleArray, drive: Double, targetPeak: Double = 0.97): ShortArray {
+    private fun finalizeWarmLoudness(raw: DoubleArray, drive: Double, targetPeak: Double = 0.56): ShortArray {
         var peak = 1e-6
         for (v in raw) {
             val a = abs(v)
@@ -162,7 +163,7 @@ class ConsoleSoundEngine(context: Context) {
             val lowFelt = 0.24 * sin(2.0 * PI * 293.66 * t) * exp(-t * 30.0)
             (warmBody + fifthGlow + lowFelt) * env
         }
-        return finalizeWarmLoudness(raw, drive = 1.85)
+        return finalizeWarmLoudness(raw, drive = 1.35)
     }
 
     private fun buildConfirmSamples(): ShortArray {
@@ -181,7 +182,7 @@ class ConsoleSoundEngine(context: Context) {
                 0.12 * sin(2.0 * PI * 1174.66 * t) * exp(-t2.coerceAtLeast(0.0) * 22.0)
             (0.42 * tone1 * env1 + 0.62 * tone2 * env2) * tail
         }
-        return finalizeWarmLoudness(raw, drive = 1.90)
+        return finalizeWarmLoudness(raw, drive = 1.40)
     }
 
     private fun buildBackSamples(): ShortArray {
@@ -198,7 +199,7 @@ class ConsoleSoundEngine(context: Context) {
             val tone2 = 0.76 * sin(2.0 * PI * 293.66 * t) + 0.26 * sin(2.0 * PI * 440.00 * t)
             (0.48 * tone1 * env1 + 0.56 * tone2 * env2) * tail
         }
-        return finalizeWarmLoudness(raw, drive = 1.85)
+        return finalizeWarmLoudness(raw, drive = 1.35)
     }
 
     private fun buildLaunchSamples(): ShortArray {
@@ -216,7 +217,7 @@ class ConsoleSoundEngine(context: Context) {
             val add9 = 0.20 * sin(2.0 * PI * 587.33 * t) * smoothAttack(t - 0.08, 0.055) * exp(-(t - 0.08).coerceAtLeast(0.0) * 5.0)
             (rootLow + root + third + fifth + maj7 + add9) * tail
         }
-        return finalizeWarmLoudness(raw, drive = 2.0)
+        return finalizeWarmLoudness(raw, drive = 1.45)
     }
 
     private fun encodeWavPcm16(samples: ShortArray, sampleRate: Int): ByteArray {

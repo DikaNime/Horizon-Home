@@ -80,4 +80,15 @@
     <string name="settings_cat_backdrop">Tema &amp; Wallpaper</string>
     <string name="settings_cat_system">Sistem &amp; Donasi</string>
     <string name="library_count_suffix">aplikasi tersedia</string>
+    <string name="recent_apps_title">Recent Sistem</string>
+    <string name="recent_apps_enable">Aktifkan Recent Sistem</string>
+    <string name="recent_apps_grant_short">Izin Sistem</string>
+    <string name="cd_toggle_menu_fullscreen">Perluas ke layar penuh</string>
+    <string name="menu_fullscreen_expand">Layar Penuh</string>
+    <string name="menu_fullscreen_collapse">Mode Ringkas</string>
+    <string name="pin_short">Sematkan</string>
+    <string name="unpin_short">Lepas Sematan</string>
+    <string name="hide_short">Sembunyikan</string>
+    <string name="unhide_short">Tampilkan</string>
+    <string name="category_label">Kategori</string>
 </resources>

@@ -16,10 +16,12 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.math.tanh
 
 /**
- * Silky 48 kHz synthesized PS5-style console UI sound effects powered by SoundPool.
- * Routed to Android's Media stream so volume naturally follows system Media volume.
+ * Ultra-soft, velvety 48 kHz synthesized PS5-style console UI sound effects powered by SoundPool.
+ * Uses warm mid-low harmonic envelopes with cosine-rounded attacks and zero harsh high transients,
+ * routed through Android's Media stream so volume naturally follows system Media volume.
  */
 class ConsoleSoundEngine(context: Context) {
 
@@ -61,10 +63,10 @@ class ConsoleSoundEngine(context: Context) {
     init {
         scope.launch {
             runCatching {
-                // Clean up older cache version if present
                 File(appContext.cacheDir, "ps5_sfx_v1").deleteRecursively()
+                File(appContext.cacheDir, "ps5_sfx_v2").deleteRecursively()
 
-                val dir = File(appContext.cacheDir, "ps5_sfx_v2").apply { mkdirs() }
+                val dir = File(appContext.cacheDir, "ps5_sfx_v3").apply { mkdirs() }
                 navTickId = loadOrCreate(dir, "nav_tick.wav") { buildNavTickSamples() }
                 confirmId = loadOrCreate(dir, "confirm.wav") { buildConfirmSamples() }
                 backId = loadOrCreate(dir, "back.wav") { buildBackSamples() }
@@ -74,28 +76,28 @@ class ConsoleSoundEngine(context: Context) {
     }
 
     fun playNavTick() {
-        val v = (volume.coerceIn(0f, 1f)) * 0.45f
+        val v = (volume.coerceIn(0f, 1f)) * 0.38f
         if (!enabled || navTickId == 0 || v <= 0.005f) return
         val now = System.currentTimeMillis()
-        if (now - lastNavTickMs < 35L) return
+        if (now - lastNavTickMs < 40L) return
         lastNavTickMs = now
         soundPool.play(navTickId, v, v, 1, 0, 1.0f)
     }
 
     fun playConfirm() {
-        val v = (volume.coerceIn(0f, 1f)) * 0.62f
+        val v = (volume.coerceIn(0f, 1f)) * 0.50f
         if (!enabled || confirmId == 0 || v <= 0.005f) return
         soundPool.play(confirmId, v, v, 1, 0, 1.0f)
     }
 
     fun playBack() {
-        val v = (volume.coerceIn(0f, 1f)) * 0.56f
+        val v = (volume.coerceIn(0f, 1f)) * 0.46f
         if (!enabled || backId == 0 || v <= 0.005f) return
         soundPool.play(backId, v, v, 1, 0, 1.0f)
     }
 
     fun playLaunch() {
-        val v = (volume.coerceIn(0f, 1f)) * 0.78f
+        val v = (volume.coerceIn(0f, 1f)) * 0.64f
         if (!enabled || launchId == 0 || v <= 0.005f) return
         soundPool.play(launchId, v, v, 2, 0, 1.0f)
     }
@@ -118,75 +120,84 @@ class ConsoleSoundEngine(context: Context) {
     private fun smoothAttack(t: Double, attackSec: Double): Double {
         if (t <= 0.0) return 0.0
         if (t >= attackSec) return 1.0
-        return 0.5 * (1.0 - cos(PI * (t / attackSec)))
+        val u = 0.5 * (1.0 - cos(PI * (t / attackSec)))
+        return u * u
+    }
+
+    private fun smoothRelease(remainingSamples: Int, releaseSec: Double): Double {
+        val releaseSamples = SAMPLE_RATE * releaseSec
+        if (remainingSamples >= releaseSamples) return 1.0
+        if (remainingSamples <= 0) return 0.0
+        return 0.5 * (1.0 - cos(PI * (remainingSamples / releaseSamples)))
+    }
+
+    private fun toWarmShort(sample: Double, gain: Double): Short {
+        val shaped = tanh(sample * gain)
+        return (shaped * 0.85 * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
     }
 
     private fun buildNavTickSamples(): ShortArray {
-        // Silky PS5 crystalline wooden-glass tap (~72ms) with warm sub & airy sheen
-        val durationMs = 72
+        // Ultra-soft velvety PS5 felt-drop tap (~84ms): warm mid frequencies, smooth onset, zero harsh ping
+        val durationMs = 84
         val total = (SAMPLE_RATE * durationMs) / 1000
         return ShortArray(total) { i ->
             val t = i.toDouble() / SAMPLE_RATE
-            val fadeOut = ((total - i).toDouble() / (SAMPLE_RATE * 0.012)).coerceIn(0.0, 1.0)
-            val env = smoothAttack(t, 0.0045) * exp(-t * 54.0) * fadeOut
-            val body = 0.52 * sin(2.0 * PI * 440.0 * t) * exp(-t * 68.0)
-            val glass = 0.58 * sin(2.0 * PI * 1046.5 * t) // C6 smooth crystal
-            val shimmer = 0.20 * sin(2.0 * PI * 1567.98 * t) * exp(-t * 72.0) // G6 halo
-            val mixed = (body + glass + shimmer) * env
-            (mixed * 0.48 * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+            val fadeOut = smoothRelease(total - i, 0.024)
+            val env = smoothAttack(t, 0.009) * exp(-t * 42.0) * fadeOut
+            val warmBody = 0.62 * sin(2.0 * PI * 329.63 * t) * exp(-t * 46.0)   // E4 warm felt core
+            val fifthGlow = 0.34 * sin(2.0 * PI * 493.88 * t) * exp(-t * 58.0)  // B4 soft velvet
+            val softAir = 0.14 * sin(2.0 * PI * 659.25 * t) * exp(-t * 82.0)    // E5 brief air halo
+            toWarmShort((warmBody + fifthGlow + softAir) * env, gain = 0.54)
         }
     }
 
     private fun buildConfirmSamples(): ShortArray {
-        // Delicate PS5 dual crystalline harmonic shimmer (D5 -> A5 + warm F#5 cushion)
-        val durationMs = 230
+        // Gentle, warm PS5 dual-tone velvet chime (G4 -> D5) with rounded onset and silky decay
+        val durationMs = 260
         val total = (SAMPLE_RATE * durationMs) / 1000
         return ShortArray(total) { i ->
             val t = i.toDouble() / SAMPLE_RATE
-            val tail = ((total - i).toDouble() / (SAMPLE_RATE * 0.025)).coerceIn(0.0, 1.0)
-            val env1 = smoothAttack(t, 0.008) * exp(-t * 20.0)
-            val t2 = t - 0.042
-            val env2 = if (t2 > 0.0) smoothAttack(t2, 0.010) * exp(-t2 * 13.5) else 0.0
-            val tone1 = 0.65 * sin(2.0 * PI * 587.33 * t) + 0.30 * sin(2.0 * PI * 880.0 * t)
-            val tone2 = 0.62 * sin(2.0 * PI * 880.0 * t) +
-                0.24 * sin(2.0 * PI * 1174.66 * t) +
-                0.16 * sin(2.0 * PI * 1760.0 * t) * exp(-t2.coerceAtLeast(0.0) * 18.0)
-            val mixed = (0.42 * tone1 * env1 + 0.58 * tone2 * env2) * tail
-            (mixed * 0.48 * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+            val tail = smoothRelease(total - i, 0.045)
+            val env1 = smoothAttack(t, 0.015) * exp(-t * 17.5)
+            val t2 = t - 0.048
+            val env2 = if (t2 > 0.0) smoothAttack(t2, 0.016) * exp(-t2 * 11.5) else 0.0
+            val tone1 = 0.72 * sin(2.0 * PI * 392.00 * t) + 0.24 * sin(2.0 * PI * 587.33 * t)
+            val tone2 = 0.68 * sin(2.0 * PI * 587.33 * t) +
+                0.24 * sin(2.0 * PI * 783.99 * t) * exp(-t2.coerceAtLeast(0.0) * 14.0) +
+                0.10 * sin(2.0 * PI * 1174.66 * t) * exp(-t2.coerceAtLeast(0.0) * 26.0)
+            toWarmShort((0.40 * tone1 * env1 + 0.60 * tone2 * env2) * tail, gain = 0.56)
         }
     }
 
     private fun buildBackSamples(): ShortArray {
-        // Gentle muted descending glass tone (A5 -> E5)
-        val durationMs = 175
+        // Soft muted descending PS5 exhale tone (A4 -> D4), gentle and easy on ears
+        val durationMs = 200
         val total = (SAMPLE_RATE * durationMs) / 1000
         return ShortArray(total) { i ->
             val t = i.toDouble() / SAMPLE_RATE
-            val tail = ((total - i).toDouble() / (SAMPLE_RATE * 0.020)).coerceIn(0.0, 1.0)
-            val env1 = smoothAttack(t, 0.006) * exp(-t * 24.0)
-            val t2 = t - 0.032
-            val env2 = if (t2 > 0.0) smoothAttack(t2, 0.008) * exp(-t2 * 18.0) else 0.0
-            val tone1 = 0.72 * sin(2.0 * PI * 783.99 * t) + 0.20 * sin(2.0 * PI * 392.0 * t)
-            val tone2 = 0.74 * sin(2.0 * PI * 523.25 * t) + 0.22 * sin(2.0 * PI * 261.63 * t)
-            val mixed = (0.46 * tone1 * env1 + 0.54 * tone2 * env2) * tail
-            (mixed * 0.44 * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+            val tail = smoothRelease(total - i, 0.036)
+            val env1 = smoothAttack(t, 0.013) * exp(-t * 20.0)
+            val t2 = t - 0.038
+            val env2 = if (t2 > 0.0) smoothAttack(t2, 0.014) * exp(-t2 * 15.0) else 0.0
+            val tone1 = 0.76 * sin(2.0 * PI * 440.00 * t) + 0.18 * sin(2.0 * PI * 220.00 * t)
+            val tone2 = 0.78 * sin(2.0 * PI * 293.66 * t) + 0.18 * sin(2.0 * PI * 146.83 * t)
+            toWarmShort((0.46 * tone1 * env1 + 0.54 * tone2 * env2) * tail, gain = 0.52)
         }
     }
 
     private fun buildLaunchSamples(): ShortArray {
-        // Lush atmospheric PS5 game/boot chord swell (warm bass pad + crystalline Dmaj9 halo)
-        val durationMs = 620
+        // Dreamy, lush low-mid PS5 atmospheric chord swell (Cmaj9 warm pad, zero piercing highs)
+        val durationMs = 680
         val total = (SAMPLE_RATE * durationMs) / 1000
         return ShortArray(total) { i ->
             val t = i.toDouble() / SAMPLE_RATE
-            val tail = ((total - i).toDouble() / (SAMPLE_RATE * 0.060)).coerceIn(0.0, 1.0)
-            val subPad = 0.34 * sin(2.0 * PI * 146.83 * t) * smoothAttack(t, 0.040) * exp(-t * 4.6)
-            val fifth = 0.28 * sin(2.0 * PI * 220.00 * t) * smoothAttack(t, 0.035) * exp(-t * 4.8)
-            val maj9 = 0.24 * sin(2.0 * PI * 329.63 * t) * smoothAttack(t - 0.03, 0.045) * exp(-(t - 0.03).coerceAtLeast(0.0) * 5.2)
-            val shimmer1 = 0.20 * sin(2.0 * PI * 587.33 * t) * smoothAttack(t - 0.05, 0.030) * exp(-(t - 0.05).coerceAtLeast(0.0) * 6.0)
-            val shimmer2 = 0.16 * sin(2.0 * PI * 880.00 * t) * smoothAttack(t - 0.08, 0.035) * exp(-(t - 0.08).coerceAtLeast(0.0) * 6.5)
-            val mixed = (subPad + fifth + maj9 + shimmer1 + shimmer2) * tail
-            (mixed * 0.60 * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+            val tail = smoothRelease(total - i, 0.120)
+            val subPad = 0.36 * sin(2.0 * PI * 130.81 * t) * smoothAttack(t, 0.075) * exp(-t * 4.0)
+            val fifth = 0.28 * sin(2.0 * PI * 196.00 * t) * smoothAttack(t, 0.065) * exp(-t * 4.3)
+            val maj7 = 0.22 * sin(2.0 * PI * 246.94 * t) * smoothAttack(t - 0.03, 0.070) * exp(-(t - 0.03).coerceAtLeast(0.0) * 4.6)
+            val add9 = 0.20 * sin(2.0 * PI * 293.66 * t) * smoothAttack(t - 0.06, 0.065) * exp(-(t - 0.06).coerceAtLeast(0.0) * 5.0)
+            val halo = 0.14 * sin(2.0 * PI * 392.00 * t) * smoothAttack(t - 0.09, 0.060) * exp(-(t - 0.09).coerceAtLeast(0.0) * 5.8)
+            toWarmShort((subPad + fifth + maj7 + add9 + halo) * tail, gain = 0.64)
         }
     }
 

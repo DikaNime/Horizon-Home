@@ -3,7 +3,7 @@ package com.example.ui.components
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -22,9 +22,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
@@ -32,6 +36,8 @@ import com.example.model.BackdropStyle
 import com.example.ui.theme.ConsoleDeepNavy
 import com.example.ui.theme.ConsoleMidnight
 import com.example.ui.theme.ConsoleObsidian
+import kotlin.math.PI
+import kotlin.math.sin
 
 @Composable
 fun ConsoleBackdrop(
@@ -56,20 +62,20 @@ fun ConsoleBackdrop(
     }
     val animatedGlow by animateColorAsState(
         targetValue = targetGlow,
-        animationSpec = tween(durationMillis = 360),
+        animationSpec = tween(durationMillis = 400),
         label = "backdropGlow"
     )
 
-    // Subtle PS5 idle ambient light drift across the backdrop (zero radial bokeh circles)
-    val idleTransition = rememberInfiniteTransition(label = "backdropIdleLight")
-    val lightDrift by idleTransition.animateFloat(
+    // Smooth PS5 idle wave-line phase animation (replaces broad wash glow)
+    val idleTransition = rememberInfiniteTransition(label = "backdropIdleLines")
+    val wavePhase by idleTransition.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
+        targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(durationMillis = 9000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
-        label = "backdropLightDrift"
+        label = "backdropWavePhase"
     )
 
     Box(modifier = modifier.fillMaxSize().background(ConsoleObsidian)) {
@@ -115,21 +121,21 @@ fun ConsoleBackdrop(
             )
         }
 
-        // Translucent monochrome glass wash, slow PS5 diagonal idle shimmer & protective vignette
+        // Translucent monochrome glass wash, silky PS5 horizon light lines & protective vignette
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithCache {
                     val washColor = if (dynamicAccentGlow) animatedGlow else Color.White
                     val washAlpha = when {
-                        effectiveStyle == BackdropStyle.CUSTOM_PHOTO -> 0.08f
-                        dynamicAccentGlow -> 0.14f
-                        else -> 0.09f
+                        effectiveStyle == BackdropStyle.CUSTOM_PHOTO -> 0.07f
+                        dynamicAccentGlow -> 0.13f
+                        else -> 0.08f
                     }
                     val accentWash = Brush.linearGradient(
                         colors = listOf(
                             washColor.copy(alpha = washAlpha),
-                            Color.White.copy(alpha = 0.03f),
+                            Color.White.copy(alpha = 0.02f),
                             Color.Transparent
                         ),
                         start = Offset.Zero,
@@ -143,19 +149,67 @@ fun ConsoleBackdrop(
                             ConsoleObsidian.copy(alpha = 0.88f)
                         )
                     )
+                    val lineStrokePrimary = 1.4.dp.toPx()
+                    val lineStrokeSecondary = 1.0.dp.toPx()
+                    val primaryPath = Path()
+                    val secondaryPath = Path()
+
                     onDrawBehind {
                         drawRect(brush = accentWash)
-                        val beamStartX = size.width * (-0.35f + lightDrift * 1.15f)
-                        val idleBeam = Brush.linearGradient(
+
+                        // Silky PS5-style flowing horizon light lines
+                        primaryPath.reset()
+                        secondaryPath.reset()
+                        val w = size.width
+                        val h = size.height
+                        val steps = 28
+                        val baseY1 = h * 0.46f
+                        val baseY2 = h * 0.52f
+
+                        for (i in 0..steps) {
+                            val t = i.toFloat() / steps
+                            val x = w * t
+                            val y1 = baseY1 - h * 0.08f * t +
+                                sin((t * 3.2f + wavePhase).toDouble()).toFloat() * (h * 0.032f)
+                            val y2 = baseY2 - h * 0.06f * t +
+                                sin((t * 2.6f - wavePhase * 0.85f + 1.4f).toDouble()).toFloat() * (h * 0.024f)
+                            if (i == 0) {
+                                primaryPath.moveTo(x, y1)
+                                secondaryPath.moveTo(x, y2)
+                            } else {
+                                primaryPath.lineTo(x, y1)
+                                secondaryPath.lineTo(x, y2)
+                            }
+                        }
+
+                        val lineHighlight1 = Brush.horizontalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.045f + lightDrift * 0.025f),
+                                Color.White.copy(alpha = 0.18f),
+                                Color.White.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.10f),
                                 Color.Transparent
-                            ),
-                            start = Offset(beamStartX, 0f),
-                            end = Offset(beamStartX + size.width * 0.55f, size.height)
+                            )
                         )
-                        drawRect(brush = idleBeam)
+                        val lineHighlight2 = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.08f),
+                                Color.White.copy(alpha = 0.16f),
+                                Color.Transparent
+                            )
+                        )
+                        drawPath(
+                            path = primaryPath,
+                            brush = lineHighlight1,
+                            style = Stroke(width = lineStrokePrimary, cap = StrokeCap.Round)
+                        )
+                        drawPath(
+                            path = secondaryPath,
+                            brush = lineHighlight2,
+                            style = Stroke(width = lineStrokeSecondary, cap = StrokeCap.Round)
+                        )
+
                         drawRect(brush = vignetteBrush)
                     }
                 }

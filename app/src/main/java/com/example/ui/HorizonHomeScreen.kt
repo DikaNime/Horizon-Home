@@ -10,6 +10,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -86,6 +88,7 @@ import com.example.model.OrientationMode
 import com.example.ui.components.ConsoleBackdrop
 import com.example.ui.components.ConsoleCardRail
 import com.example.ui.components.ConsoleHeroStage
+import com.example.ui.components.ConsoleRecentAppsStrip
 import com.example.ui.components.ConsoleTopBar
 import com.example.ui.components.HomeFocusZone
 import com.example.ui.components.ShelfActionTile
@@ -610,8 +613,19 @@ fun HorizonHomeScreen(
                                     .graphicsLayer {
                                         translationY = heroSlideY.value
                                     },
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 10.dp)
                             ) {
+                                ConsoleRecentAppsStrip(
+                                    recentApps = state.recentApps,
+                                    hasUsageAccess = state.hasUsageAccess,
+                                    isCompactHeight = isCompactHeight,
+                                    getCachedIcon = viewModel::getCachedIcon,
+                                    loadIcon = viewModel::loadIcon,
+                                    onLaunchApp = viewModel::launchApp,
+                                    onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
+                                    onRequestUsageAccess = viewModel::openUsageAccessSettings
+                                )
+
                                 ConsoleHeroStage(
                                     activeMenuTitle = state.activeMenu.title,
                                     focusedApp = state.focusedApp,
@@ -770,19 +784,35 @@ fun HorizonHomeScreen(
                     }
 
                     val optionsOverlay = activeOverlay as? LauncherOverlay.AppOptions
+                    var lastOptionsApp by remember { mutableStateOf<com.example.model.InstalledApp?>(null) }
                     if (optionsOverlay != null) {
-                        AppOptionsSheet(
-                            app = optionsOverlay.app,
-                            activeMenuTitle = state.activeMenu.title,
-                            onToggleInMenu = { viewModel.toggleAppInActiveMenu(optionsOverlay.app) },
-                            onTogglePin = { viewModel.togglePin(optionsOverlay.app) },
-                            onSetCategory = { cat -> viewModel.setAppCategory(optionsOverlay.app, cat) },
-                            onToggleHide = {
-                                viewModel.setAppHidden(optionsOverlay.app, !optionsOverlay.app.isHidden)
-                            },
-                            onOpenAppInfo = { viewModel.openAppInfo(optionsOverlay.app.packageName) },
-                            onDismiss = viewModel::closeOverlay
-                        )
+                        lastOptionsApp = optionsOverlay.app
+                    }
+                    val activeOptionsApp = optionsOverlay?.app ?: lastOptionsApp
+                    AnimatedVisibility(
+                        visible = optionsOverlay != null,
+                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                            scaleIn(initialScale = 0.95f, animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                        exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                            scaleOut(targetScale = 0.96f, animationSpec = tween(160, easing = FastOutSlowInEasing))
+                    ) {
+                        if (activeOptionsApp != null) {
+                            val liveApp = state.allApps.firstOrNull { it.packageName == activeOptionsApp.packageName }
+                                ?: activeOptionsApp
+                            AppOptionsSheet(
+                                app = liveApp,
+                                activeMenuTitle = state.activeMenu.title,
+                                getCachedIcon = viewModel::getCachedIcon,
+                                loadIcon = viewModel::loadIcon,
+                                onLaunchApp = { viewModel.launchApp(liveApp) },
+                                onToggleInMenu = { viewModel.toggleAppInActiveMenu(liveApp) },
+                                onTogglePin = { viewModel.togglePin(liveApp) },
+                                onSetCategory = { cat -> viewModel.setAppCategory(liveApp, cat) },
+                                onToggleHide = { viewModel.setAppHidden(liveApp, !liveApp.isHidden) },
+                                onOpenAppInfo = { viewModel.openAppInfo(liveApp.packageName) },
+                                onDismiss = viewModel::closeOverlay
+                            )
+                        }
                     }
                 }
             }

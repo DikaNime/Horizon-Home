@@ -14,7 +14,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -59,6 +58,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -68,10 +68,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -84,10 +88,15 @@ import com.example.R
 import com.example.model.InstalledApp
 import com.example.ui.theme.ConsoleTextPrimary
 import com.example.ui.theme.ConsoleTextSecondary
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
-private val Ps5EaseOut = CubicBezierEasing(0.16f, 0.88f, 0.24f, 1.0f)
+private val Ps5EaseOut = CubicBezierEasing(0.16f, 0.88f, 0.22f, 1.0f)
 
 @Composable
 fun ConsoleCardRail(
@@ -113,8 +122,11 @@ fun ConsoleCardRail(
     ),
     externalScrollInteractionSource: InteractionSource? = null
 ) {
+    val scope = rememberCoroutineScope()
     var activeDragCount by remember { mutableIntStateOf(0) }
     var pendingUserSnap by remember { mutableStateOf(false) }
+    var isProgrammaticGlide by remember { mutableStateOf(false) }
+    var glideJob by remember { mutableStateOf<Job?>(null) }
     var touchLockedTargetIndex by remember { mutableIntStateOf(-1) }
 
     val latestApps by rememberUpdatedState(apps)
@@ -133,6 +145,22 @@ fun ConsoleCardRail(
     }
     val latestTargetScrollIndex by rememberUpdatedState(targetScrollIndex)
 
+    fun startSmoothGlide(targetIdx: Int, durationNanos: Long) {
+        glideJob?.cancel()
+        glideJob = scope.launch {
+            isProgrammaticGlide = true
+            try {
+                smoothGlideToIndex(
+                    listState = listState,
+                    targetIndex = targetIdx,
+                    durationNanos = durationNanos
+                )
+            } finally {
+                isProgrammaticGlide = false
+            }
+        }
+    }
+
     fun lockSelectionAtIndex(index: Int) {
         val currentApps = latestApps
         val clamped = index.coerceIn(0, currentApps.size + 1)
@@ -147,6 +175,8 @@ fun ConsoleCardRail(
         listState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
                 is DragInteraction.Start -> {
+                    glideJob?.cancel()
+                    isProgrammaticGlide = false
                     activeDragCount++
                     pendingUserSnap = true
                 }
@@ -161,6 +191,8 @@ fun ConsoleCardRail(
         externalScrollInteractionSource?.interactions?.collect { interaction ->
             when (interaction) {
                 is DragInteraction.Start -> {
+                    glideJob?.cancel()
+                    isProgrammaticGlide = false
                     activeDragCount++
                     pendingUserSnap = true
                 }
@@ -171,16 +203,19 @@ fun ConsoleCardRail(
         }
     }
 
-    // Reliable post-drag & idle lock watcher: guarantees nearest tile always locks cleanly at the left anchor
+    // Reliable post-drag & idle lock watcher: locks whichever app sits in the target lock zone without self-cancelling
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress || activeDragCount > 0 }
             .distinctUntilChanged()
             .collect { busy ->
-                if (!busy) {
+                if (!busy && !isProgrammaticGlide) {
                     if (pendingUserSnap) {
                         pendingUserSnap = false
                         val visible = listState.layoutInfo.visibleItemsInfo
-                        val anchorItem = visible.minByOrNull { abs(it.offset) }
+                        val anchorItem = visible.firstOrNull { item ->
+                            item.offset + item.size * 0.52f >= 0f
+                        } ?: visible.lastOrNull()
+
                         if (anchorItem != null) {
                             val totalCount = latestApps.size + 2
                             val snappedIdx = anchorItem.index.coerceIn(0, (totalCount - 1).coerceAtLeast(0))
@@ -188,29 +223,20 @@ fun ConsoleCardRail(
                                 touchLockedTargetIndex = snappedIdx
                             }
                             lockSelectionAtIndex(snappedIdx)
-                            smoothGlideToIndex(
-                                listState = listState,
-                                targetIndex = snappedIdx,
-                                durationNanos = 285_000_000L
-                            )
+                            startSmoothGlide(snappedIdx, durationNanos = 310_000_000L)
                         }
                     } else if (latestTargetScrollIndex >= 0) {
-                        // Self-heal guard: if tile resize shifted offsets, settle back to pixel 0
                         val item = listState.layoutInfo.visibleItemsInfo
                             .firstOrNull { it.index == latestTargetScrollIndex }
-                        if (item == null || abs(item.offset) > 3) {
-                            smoothGlideToIndex(
-                                listState = listState,
-                                targetIndex = latestTargetScrollIndex,
-                                durationNanos = 270_000_000L
-                            )
+                        if (item == null || abs(item.offset) > 2) {
+                            startSmoothGlide(latestTargetScrollIndex, durationNanos = 290_000_000L)
                         }
                     }
                 }
             }
     }
 
-    // Slower, silky frame-locked PS5 horizontal glide for taps, D-Pad, and Stick
+    // Smooth frame-locked PS5 horizontal glide for taps, D-Pad, and Stick
     LaunchedEffect(targetScrollIndex) {
         if (targetScrollIndex < 0) return@LaunchedEffect
         pendingUserSnap = false
@@ -219,11 +245,7 @@ fun ConsoleCardRail(
             return@LaunchedEffect
         }
         touchLockedTargetIndex = -1
-        smoothGlideToIndex(
-            listState = listState,
-            targetIndex = targetScrollIndex,
-            durationNanos = 320_000_000L
-        )
+        startSmoothGlide(targetScrollIndex, durationNanos = 350_000_000L)
     }
 
     val focusedTileSize = if (isCompactHeight) 74.dp else 88.dp
@@ -242,7 +264,6 @@ fun ConsoleCardRail(
             .focusProperties { canFocus = false }
     ) {
         val isPortraitLayout = maxWidth < 560.dp
-        // Shifted noticeably further right in Portrait for cleaner balance & notch clearance
         val startLockPadding = if (isPortraitLayout) 52.dp else 34.dp
         val endLockPadding = (maxWidth - focusedTileSize - startLockPadding).coerceAtLeast(24.dp)
 
@@ -325,8 +346,8 @@ fun ConsoleCardRail(
                 AnimatedContent(
                     targetState = selectedLabel,
                     transitionSpec = {
-                        (fadeIn(tween(240)) + slideInHorizontally(tween(240, easing = Ps5EaseOut)) { 14 }) togetherWith
-                            fadeOut(tween(130))
+                        fadeIn(tween(280, easing = FastOutSlowInEasing)) togetherWith
+                            fadeOut(tween(180, easing = FastOutSlowInEasing))
                     },
                     label = "shelfSelectedLabel"
                 ) { label ->
@@ -357,146 +378,170 @@ private fun ConsoleAppTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    // Slightly slower, silky resize finishing before the 320ms rail glide
+    // Smooth resize, ring fade in/out, and card content fade in/out on lock
     val animatedSize by animateDpAsState(
         targetValue = if (isFocused) focusedTileSize else unfocusedTileSize,
-        animationSpec = tween(durationMillis = 250, easing = Ps5EaseOut),
+        animationSpec = tween(durationMillis = 280, easing = Ps5EaseOut),
         label = "ps5TileSize"
     )
-    val baseRingAlpha by animateFloatAsState(
+    val ringAlpha by animateFloatAsState(
         targetValue = when {
             isFocused && isShelfActive -> 1f
             isFocused -> 0.58f
             else -> 0f
         },
-        animationSpec = tween(durationMillis = 260, easing = Ps5EaseOut),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "ps5RingAlpha"
     )
+    val highlightMix by animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "ps5HighlightMix"
+    )
+    val contentFade by animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0.78f,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "ps5ContentFade"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0.93f,
+        animationSpec = tween(durationMillis = 300, easing = Ps5EaseOut),
+        label = "ps5IconScale"
+    )
 
-    // Entry sheen sweep when locking focus
-    val sheenProgress = remember { Animatable(-0.6f) }
+    // Selection light sweep from top-left to bottom-right with smooth sinusoidal fade in/out
+    val selectionSheen = remember { Animatable(0f) }
     LaunchedEffect(isFocused) {
         if (isFocused) {
-            sheenProgress.snapTo(-0.55f)
-            sheenProgress.animateTo(
-                targetValue = 1.65f,
-                animationSpec = tween(durationMillis = 760, easing = Ps5EaseOut)
+            selectionSheen.snapTo(0f)
+            selectionSheen.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 860, easing = CubicBezierEasing(0.22f, 0.85f, 0.30f, 1.0f))
             )
         } else {
-            sheenProgress.snapTo(-0.6f)
+            selectionSheen.snapTo(0f)
         }
     }
 
-    // PS5 idle breathing halo & periodic subtle diagonal light sweep on focused tile
-    val idleHaloPulse: Float
-    val idleSheenPos: Float
-    if (isFocused) {
-        val idleTransition = rememberInfiniteTransition(label = "ps5TileIdle")
-        val halo by idleTransition.animateFloat(
-            initialValue = 0.68f,
-            targetValue = 1.0f,
+    // Continuous C1-smooth idle cycle (zero seam when pulse/gleam ends or repeats)
+    val idlePhase: Float
+    if (ringAlpha > 0.02f) {
+        val idleTransition = rememberInfiniteTransition(label = "ps5BorderIdle")
+        val phase by idleTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "tileIdleHalo"
-        )
-        val sweep by idleTransition.animateFloat(
-            initialValue = -0.8f,
-            targetValue = 2.4f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4200, easing = LinearEasing),
+                animation = tween(durationMillis = 4600, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
-            label = "tileIdleSweep"
+            label = "borderIdlePhase"
         )
-        idleHaloPulse = halo
-        idleSheenPos = sweep
+        idlePhase = phase
     } else {
-        idleHaloPulse = 1f
-        idleSheenPos = -1f
+        idlePhase = 0f
     }
 
-    val effectiveRingAlpha = (baseRingAlpha * idleHaloPulse).coerceIn(0f, 1f)
-
-    // Pure translucent monochrome frosted black & white glass
-    val cardBackgroundBrush = remember(isFocused) {
-        Brush.linearGradient(
-            colors = if (isFocused) {
-                listOf(
-                    Color.White.copy(alpha = 0.16f),
-                    Color(0xB8111216)
-                )
-            } else {
-                listOf(
-                    Color.White.copy(alpha = 0.07f),
-                    Color(0x96090A0D)
-                )
-            }
-        )
-    }
+    // Smooth cosine breath (starts & ends seamlessly at 0.72f with zero velocity seam)
+    val borderBreath = 0.72f + 0.28f * (0.5f - 0.5f * cos(2.0 * PI * idlePhase).toFloat())
 
     val outerRadius = if (isFocused) 18.dp else 13.dp
     val innerRadius = if (isFocused) 15.dp else 13.dp
     val ringGap = if (isFocused) 3.dp else 0.dp
+
+    val topGlassAlpha = 0.07f + highlightMix * 0.11f
+    val bottomGlassColor = Color(0xA60B0C10)
 
     Box(
         modifier = Modifier
             .size(animatedSize)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(outerRadius))
-            .then(
-                if (effectiveRingAlpha > 0.01f) {
-                    Modifier
-                        .border(2.dp, Color.White.copy(alpha = effectiveRingAlpha), RoundedCornerShape(outerRadius))
-                        .padding(ringGap)
-                } else {
-                    Modifier
+            .drawWithContent {
+                drawContent()
+                if (ringAlpha > 0.01f) {
+                    val strokePx = 2.dp.toPx()
+                    val halfStroke = strokePx / 2f
+                    val radiusPx = outerRadius.toPx()
+                    val topLeft = Offset(halfStroke, halfStroke)
+                    val rectSize = Size(size.width - strokePx, size.height - strokePx)
+                    val corner = CornerRadius(radiusPx, radiusPx)
+
+                    // Calm frosted PS5 white border line with smooth sinusoidal fade breath
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.82f * borderBreath * ringAlpha),
+                        topLeft = topLeft,
+                        size = rectSize,
+                        cornerRadius = corner,
+                        style = Stroke(width = strokePx)
+                    )
+
+                    // Smooth fade-in/fade-out idle diagonal highlight along the border (top-left -> bottom-right)
+                    val u = ((idlePhase - 0.12f) / 0.68f).coerceIn(0f, 1f)
+                    val gleamEnvelope = sin(PI * u).toFloat().coerceIn(0f, 1f)
+                    if (gleamEnvelope > 0.01f) {
+                        val c = -0.25f + u * 1.50f
+                        val bandX = size.width * 0.34f
+                        val bandY = size.height * 0.34f
+                        val gleamBrush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.94f * gleamEnvelope * ringAlpha),
+                                Color.Transparent
+                            ),
+                            start = Offset(c * size.width - bandX, c * size.height - bandY),
+                            end = Offset(c * size.width + bandX, c * size.height + bandY)
+                        )
+                        drawRoundRect(
+                            brush = gleamBrush,
+                            topLeft = topLeft,
+                            size = rectSize,
+                            cornerRadius = corner,
+                            style = Stroke(width = strokePx)
+                        )
+                    }
                 }
-            )
+            }
+            .padding(ringGap)
             .clip(RoundedCornerShape(innerRadius))
-            .background(cardBackgroundBrush)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = topGlassAlpha),
+                        bottomGlassColor
+                    )
+                )
+            )
             .then(
-                if (!isFocused) {
-                    Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(innerRadius))
+                if (ringAlpha < 0.9f) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.14f * (1f - highlightMix)),
+                        shape = RoundedCornerShape(innerRadius)
+                    )
                 } else {
                     Modifier
                 }
             )
             .drawWithContent {
                 drawContent()
-                val p = sheenProgress.value
-                if (isFocused && p in -0.5f..1.6f) {
-                    val beamWidth = size.width * 0.58f
-                    val startX = p * size.width - beamWidth
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.14f),
-                                Color.White.copy(alpha = 0.36f),
-                                Color.White.copy(alpha = 0.12f),
-                                Color.Transparent
-                            ),
-                            start = Offset(startX, 0f),
-                            end = Offset(startX + beamWidth, size.height)
-                        )
+                val t = selectionSheen.value
+                val envelope = sin(PI * t).toFloat().coerceIn(0f, 1f)
+                if (isFocused && t in 0.005f..0.995f && envelope > 0.01f) {
+                    val c = -0.30f + t * 1.60f
+                    val bandX = size.width * 0.42f
+                    val bandY = size.height * 0.42f
+                    val sheenBrush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.14f * envelope),
+                            Color.White.copy(alpha = 0.42f * envelope),
+                            Color.White.copy(alpha = 0.14f * envelope),
+                            Color.Transparent
+                        ),
+                        start = Offset(c * size.width - bandX, c * size.height - bandY),
+                        end = Offset(c * size.width + bandX, c * size.height + bandY)
                     )
-                }
-                if (isFocused && idleSheenPos in -0.45f..1.55f) {
-                    val beamWidth = size.width * 0.45f
-                    val startX = idleSheenPos * size.width - beamWidth
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.15f),
-                                Color.Transparent
-                            ),
-                            start = Offset(startX, 0f),
-                            end = Offset(startX + beamWidth, size.height)
-                        )
-                    )
+                    drawRect(brush = sheenBrush)
                 }
             }
             .focusProperties { canFocus = false }
@@ -507,13 +552,22 @@ private fun ConsoleAppTile(
             .testTag("shelf_card_${app.packageName}"),
         contentAlignment = Alignment.Center
     ) {
-        AppIconImage(
-            packageName = app.packageName,
-            contentDescription = app.label,
-            getCachedIcon = getCachedIcon,
-            loadIcon = loadIcon,
-            iconSize = animatedSize * (if (isFocused) 0.70f else 0.62f)
-        )
+        Box(
+            modifier = Modifier.graphicsLayer {
+                alpha = contentFade
+                scaleX = iconScale
+                scaleY = iconScale
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            AppIconImage(
+                packageName = app.packageName,
+                contentDescription = app.label,
+                getCachedIcon = getCachedIcon,
+                loadIcon = loadIcon,
+                iconSize = animatedSize * (if (isFocused) 0.70f else 0.62f)
+            )
+        }
 
         if (app.isPinned) {
             Box(
@@ -552,79 +606,108 @@ private fun ConsoleActionEndTile(
 ) {
     val animatedSize by animateDpAsState(
         targetValue = if (isFocused) focusedTileSize else unfocusedTileSize,
-        animationSpec = tween(durationMillis = 250, easing = Ps5EaseOut),
+        animationSpec = tween(durationMillis = 280, easing = Ps5EaseOut),
         label = "ps5ActionTileSize"
     )
-    val baseRingAlpha by animateFloatAsState(
+    val ringAlpha by animateFloatAsState(
         targetValue = when {
             isFocused && isShelfActive -> 1f
             isFocused -> 0.58f
             else -> 0f
         },
-        animationSpec = tween(durationMillis = 260, easing = Ps5EaseOut),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "ps5ActionRingAlpha"
     )
+    val contentFade by animateFloatAsState(
+        targetValue = if (isFocused || highlighted) 1f else 0.78f,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "ps5ActionContentFade"
+    )
 
-    val sheenProgress = remember { Animatable(-0.6f) }
+    val selectionSheen = remember { Animatable(0f) }
     LaunchedEffect(isFocused) {
         if (isFocused) {
-            sheenProgress.snapTo(-0.55f)
-            sheenProgress.animateTo(
-                targetValue = 1.65f,
-                animationSpec = tween(durationMillis = 760, easing = Ps5EaseOut)
+            selectionSheen.snapTo(0f)
+            selectionSheen.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 860, easing = CubicBezierEasing(0.22f, 0.85f, 0.30f, 1.0f))
             )
         } else {
-            sheenProgress.snapTo(-0.6f)
+            selectionSheen.snapTo(0f)
         }
     }
 
-    val idleHaloPulse: Float
-    val idleSheenPos: Float
-    if (isFocused) {
-        val idleTransition = rememberInfiniteTransition(label = "ps5ActionIdle")
-        val halo by idleTransition.animateFloat(
-            initialValue = 0.68f,
-            targetValue = 1.0f,
+    val idlePhase: Float
+    if (ringAlpha > 0.02f) {
+        val idleTransition = rememberInfiniteTransition(label = "ps5ActionBorderIdle")
+        val phase by idleTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "actionIdleHalo"
-        )
-        val sweep by idleTransition.animateFloat(
-            initialValue = -0.8f,
-            targetValue = 2.4f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4200, easing = LinearEasing),
+                animation = tween(durationMillis = 4600, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
-            label = "actionIdleSweep"
+            label = "actionBorderIdlePhase"
         )
-        idleHaloPulse = halo
-        idleSheenPos = sweep
+        idlePhase = phase
     } else {
-        idleHaloPulse = 1f
-        idleSheenPos = -1f
+        idlePhase = 0f
     }
 
-    val effectiveRingAlpha = (baseRingAlpha * idleHaloPulse).coerceIn(0f, 1f)
+    val borderBreath = 0.72f + 0.28f * (0.5f - 0.5f * cos(2.0 * PI * idlePhase).toFloat())
     val outerRadius = if (isFocused) 18.dp else 13.dp
     val innerRadius = if (isFocused) 15.dp else 13.dp
+    val ringGap = if (isFocused) 3.dp else 0.dp
 
     Box(
         modifier = modifier
             .size(animatedSize)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(outerRadius))
-            .then(
-                if (effectiveRingAlpha > 0.01f) {
-                    Modifier
-                        .border(2.dp, Color.White.copy(alpha = effectiveRingAlpha), RoundedCornerShape(outerRadius))
-                        .padding(3.dp)
-                } else {
-                    Modifier
+            .drawWithContent {
+                drawContent()
+                if (ringAlpha > 0.01f) {
+                    val strokePx = 2.dp.toPx()
+                    val halfStroke = strokePx / 2f
+                    val radiusPx = outerRadius.toPx()
+                    val topLeft = Offset(halfStroke, halfStroke)
+                    val rectSize = Size(size.width - strokePx, size.height - strokePx)
+                    val corner = CornerRadius(radiusPx, radiusPx)
+
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.82f * borderBreath * ringAlpha),
+                        topLeft = topLeft,
+                        size = rectSize,
+                        cornerRadius = corner,
+                        style = Stroke(width = strokePx)
+                    )
+
+                    val u = ((idlePhase - 0.12f) / 0.68f).coerceIn(0f, 1f)
+                    val gleamEnvelope = sin(PI * u).toFloat().coerceIn(0f, 1f)
+                    if (gleamEnvelope > 0.01f) {
+                        val c = -0.25f + u * 1.50f
+                        val bandX = size.width * 0.34f
+                        val bandY = size.height * 0.34f
+                        val gleamBrush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.94f * gleamEnvelope * ringAlpha),
+                                Color.Transparent
+                            ),
+                            start = Offset(c * size.width - bandX, c * size.height - bandY),
+                            end = Offset(c * size.width + bandX, c * size.height + bandY)
+                        )
+                        drawRoundRect(
+                            brush = gleamBrush,
+                            topLeft = topLeft,
+                            size = rectSize,
+                            cornerRadius = corner,
+                            style = Stroke(width = strokePx)
+                        )
+                    }
                 }
-            )
+            }
+            .padding(ringGap)
             .clip(RoundedCornerShape(innerRadius))
             .background(
                 when {
@@ -646,36 +729,24 @@ private fun ConsoleActionEndTile(
             )
             .drawWithContent {
                 drawContent()
-                val p = sheenProgress.value
-                if (isFocused && p in -0.5f..1.6f) {
-                    val beamWidth = size.width * 0.58f
-                    val startX = p * size.width - beamWidth
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.34f),
-                                Color.Transparent
-                            ),
-                            start = Offset(startX, 0f),
-                            end = Offset(startX + beamWidth, size.height)
-                        )
+                val t = selectionSheen.value
+                val envelope = sin(PI * t).toFloat().coerceIn(0f, 1f)
+                if (isFocused && t in 0.005f..0.995f && envelope > 0.01f) {
+                    val c = -0.30f + t * 1.60f
+                    val bandX = size.width * 0.42f
+                    val bandY = size.height * 0.42f
+                    val sheenBrush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.14f * envelope),
+                            Color.White.copy(alpha = 0.38f * envelope),
+                            Color.White.copy(alpha = 0.14f * envelope),
+                            Color.Transparent
+                        ),
+                        start = Offset(c * size.width - bandX, c * size.height - bandY),
+                        end = Offset(c * size.width + bandX, c * size.height + bandY)
                     )
-                }
-                if (isFocused && idleSheenPos in -0.45f..1.55f) {
-                    val beamWidth = size.width * 0.45f
-                    val startX = idleSheenPos * size.width - beamWidth
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.15f),
-                                Color.Transparent
-                            ),
-                            start = Offset(startX, 0f),
-                            end = Offset(startX + beamWidth, size.height)
-                        )
-                    )
+                    drawRect(brush = sheenBrush)
                 }
             }
             .focusProperties { canFocus = false }
@@ -685,7 +756,7 @@ private fun ConsoleActionEndTile(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (isFocused || highlighted) Color.White else ConsoleTextPrimary.copy(alpha = 0.88f),
+            tint = (if (isFocused || highlighted) Color.White else ConsoleTextPrimary).copy(alpha = contentFade),
             modifier = Modifier.size(animatedSize * 0.44f)
         )
     }
@@ -759,12 +830,7 @@ private suspend fun smoothGlideToIndex(
                 val currentItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
                 if (currentItem != null) {
                     val delta = currentItem.offset.toFloat() - desiredOffset
-                    val shouldScroll = when {
-                        abs(startOffset) <= 4f -> abs(delta) > 0.25f
-                        startOffset > 0f -> delta > 0.25f
-                        else -> delta < -0.25f
-                    }
-                    if (shouldScroll) {
+                    if (abs(delta) > 0.35f) {
                         scrollBy(delta)
                     }
                 }
@@ -773,6 +839,8 @@ private suspend fun smoothGlideToIndex(
             if (finished) break
         }
 
+        // Wait one frame after glide ends so any simultaneous tile resize settles to pixel 0 lock
+        withFrameNanos { }
         val finalItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
         if (finalItem != null && abs(finalItem.offset) > 1) {
             scrollBy(finalItem.offset.toFloat())

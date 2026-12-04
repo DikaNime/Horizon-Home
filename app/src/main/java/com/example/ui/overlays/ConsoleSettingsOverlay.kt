@@ -1095,6 +1095,37 @@ private fun DonationDialog(
     )
 }
 
+@Composable
+private fun OverlaySheetActionRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = ConsoleIceCyan,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = ConsoleTextPrimary
+        )
+    }
+}
+
 private fun OrientationMode.shortLabel(): String = when (this) {
     OrientationMode.LANDSCAPE -> "Landscape"
     OrientationMode.PORTRAIT -> "Portrait"

@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -107,7 +108,8 @@ fun ConsoleHeroStage(
             AnimatedContent(
                 targetState = focusedApp,
                 transitionSpec = {
-                    fadeIn(tween(durationMillis = 220)) togetherWith fadeOut(tween(durationMillis = 140))
+                    fadeIn(tween(durationMillis = 280, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(durationMillis = 180, easing = FastOutSlowInEasing))
                 },
                 label = "heroContentTransition"
             ) { app ->

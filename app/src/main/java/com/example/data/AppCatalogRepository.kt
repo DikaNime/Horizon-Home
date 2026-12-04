@@ -2,6 +2,8 @@ package com.example.data
 
 import android.app.ActivityManager
 import android.app.ActivityOptions
+import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
 import android.content.ComponentName
@@ -22,6 +24,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Process
 import android.provider.Settings
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
@@ -326,6 +329,68 @@ class AppCatalogRepository(
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
         runCatching { context.startActivity(intent) }
+    }
+
+    fun hasUsageAccessPermission(): Boolean {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
+            )
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    fun openUsageAccessSettings() {
+        val packageIntent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        runCatching { context.startActivity(packageIntent) }
+            .onFailure {
+                val genericIntent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                runCatching { context.startActivity(genericIntent) }
+            }
+    }
+
+    suspend fun getSystemRecentPackages(limit: Int = 8): List<String> = withContext(Dispatchers.IO) {
+        if (!hasUsageAccessPermission()) return@withContext emptyList()
+        runCatching {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+                ?: return@withContext emptyList()
+            val endMs = System.currentTimeMillis()
+            val startMs = endMs - 24L * 60L * 60L * 1000L
+            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startMs, endMs)
+                .orEmpty()
+
+            val latestByPackage = HashMap<String, Long>(stats.size)
+            for (entry in stats) {
+                val pkg = entry.packageName ?: continue
+                if (pkg == context.packageName) continue
+                val lastUsed = entry.lastTimeUsed
+                if (lastUsed <= 0L) continue
+                val prev = latestByPackage[pkg] ?: 0L
+                if (lastUsed > prev) {
+                    latestByPackage[pkg] = lastUsed
+                }
+            }
+
+            latestByPackage.entries
+                .sortedByDescending { it.value }
+                .take(limit)
+                .map { it.key }
+        }.getOrDefault(emptyList())
     }
 
     suspend fun saveCustomWallpaperFromGallery(uriString: String): String? = withContext(Dispatchers.IO) {

@@ -64,8 +64,8 @@ data class SystemTelemetry(
 data class LauncherSettings(
     val backdropStyle: BackdropStyle = BackdropStyle.PURE_OBSIDIAN,
     val customWallpaperUri: String? = null,
-    val particlesEnabled: Boolean = false,
-    val dynamicAccentGlow: Boolean = false,
+    val particlesEnabled: Boolean = true,
+    val dynamicAccentGlow: Boolean = true,
     val showAppNamesOnShelf: Boolean = true,
     val ps5SoundEnabled: Boolean = true,
     val soundVolume: Float = 1.0f,

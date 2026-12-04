@@ -45,6 +45,7 @@ fun ConsoleBackdrop(
     customWallpaperUri: String?,
     focusedAccentArgb: Long?,
     dynamicAccentGlow: Boolean,
+    particlesEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -77,6 +78,42 @@ fun ConsoleBackdrop(
         ),
         label = "backdropWavePhase"
     )
+
+    val particlePhase: Float
+    if (particlesEnabled) {
+        val particleTransition = rememberInfiniteTransition(label = "backdropPs5Particles")
+        val phase by particleTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 22000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "backdropParticlePhase"
+        )
+        particlePhase = phase
+    } else {
+        particlePhase = 0f
+    }
+
+    val particles = remember {
+        listOf(
+            Ps5MicroParticle(0.08f, 0.14f, 1.1f, 1.0f, 0.012f, 0.24f, 0.2f),
+            Ps5MicroParticle(0.19f, 0.62f, 1.5f, 1.0f, 0.016f, 0.30f, 1.1f),
+            Ps5MicroParticle(0.28f, 0.33f, 0.95f, 2.0f, 0.010f, 0.22f, 2.4f),
+            Ps5MicroParticle(0.36f, 0.81f, 1.35f, 1.0f, 0.014f, 0.26f, 0.7f),
+            Ps5MicroParticle(0.45f, 0.22f, 1.6f, 1.0f, 0.018f, 0.32f, 3.1f),
+            Ps5MicroParticle(0.53f, 0.48f, 1.05f, 2.0f, 0.011f, 0.24f, 1.8f),
+            Ps5MicroParticle(0.61f, 0.74f, 1.25f, 1.0f, 0.015f, 0.28f, 4.0f),
+            Ps5MicroParticle(0.68f, 0.18f, 0.9f, 2.0f, 0.013f, 0.20f, 2.9f),
+            Ps5MicroParticle(0.75f, 0.56f, 1.55f, 1.0f, 0.017f, 0.30f, 0.5f),
+            Ps5MicroParticle(0.83f, 0.39f, 1.15f, 1.0f, 0.012f, 0.25f, 3.7f),
+            Ps5MicroParticle(0.91f, 0.69f, 1.4f, 2.0f, 0.015f, 0.27f, 1.4f),
+            Ps5MicroParticle(0.14f, 0.88f, 1.2f, 1.0f, 0.013f, 0.23f, 4.8f),
+            Ps5MicroParticle(0.49f, 0.91f, 1.0f, 2.0f, 0.011f, 0.22f, 5.2f),
+            Ps5MicroParticle(0.86f, 0.12f, 1.3f, 1.0f, 0.014f, 0.26f, 2.1f)
+        )
+    }
 
     Box(modifier = modifier.fillMaxSize().background(ConsoleObsidian)) {
         val effectiveStyle = if (backdropStyle == BackdropStyle.CUSTOM_PHOTO && !customWallpaperUri.isNullOrBlank()) {
@@ -210,9 +247,54 @@ fun ConsoleBackdrop(
                             style = Stroke(width = lineStrokeSecondary, cap = StrokeCap.Round)
                         )
 
+                        if (particlesEnabled) {
+                            val particleTint = if (dynamicAccentGlow) {
+                                Color(
+                                    red = animatedGlow.red * 0.45f + 0.55f,
+                                    green = animatedGlow.green * 0.45f + 0.55f,
+                                    blue = animatedGlow.blue * 0.45f + 0.55f,
+                                    alpha = 1f
+                                )
+                            } else {
+                                Color.White
+                            }
+                            for (p in particles) {
+                                val rawY = p.baseY - particlePhase * p.speedFactor
+                                val normY = ((rawY % 1f) + 1f) % 1f
+                                val edgeFade = sin(PI * normY).toFloat().coerceIn(0f, 1f)
+                                val twinkle = 0.65f + 0.35f * sin((particlePhase * 2.0 * PI * 2.0 + p.twinkleOffset).toDouble()).toFloat()
+                                val alpha = (p.baseAlpha * edgeFade * twinkle).coerceIn(0f, 0.45f)
+                                if (alpha > 0.01f) {
+                                    val x = w * (p.baseX + sin((particlePhase * 2.0 * PI + p.twinkleOffset).toDouble()).toFloat() * p.swayX)
+                                    val y = h * normY
+                                    val radiusPx = p.radiusDp.dp.toPx()
+                                    drawCircle(
+                                        color = particleTint.copy(alpha = alpha * 0.32f),
+                                        radius = radiusPx * 2.2f,
+                                        center = Offset(x, y)
+                                    )
+                                    drawCircle(
+                                        color = particleTint.copy(alpha = alpha),
+                                        radius = radiusPx,
+                                        center = Offset(x, y)
+                                    )
+                                }
+                            }
+                        }
+
                         drawRect(brush = vignetteBrush)
                     }
                 }
         )
     }
 }
+
+private data class Ps5MicroParticle(
+    val baseX: Float,
+    val baseY: Float,
+    val radiusDp: Float,
+    val speedFactor: Float,
+    val swayX: Float,
+    val baseAlpha: Float,
+    val twinkleOffset: Float
+)

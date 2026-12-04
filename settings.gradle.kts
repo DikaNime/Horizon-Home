@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Horizon Home"
+rootProject.name = "PS5 Launcher"
 
 include(":app")

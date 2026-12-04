@@ -3,6 +3,8 @@ package com.example.ui
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -139,11 +141,42 @@ fun HorizonHomeScreen(
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Clear launch splash cleanly when returning to Home
+    val defaultLauncherChooser = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.onHostResumed()
+    }
+    val launchDefaultChooser: () -> Unit = {
+        viewModel.playConfirmSound()
+        runCatching {
+            defaultLauncherChooser.launch(viewModel.getDefaultLauncherIntent())
+        }.onFailure {
+            viewModel.openDefaultLauncherChooser()
+        }
+    }
+
+    var hadLaunchedExternalApp by remember { mutableStateOf(false) }
+    val resumeZoomScale = remember { Animatable(1.0f) }
+    val resumeFadeAlpha = remember { Animatable(1.0f) }
+
+    // Clear launch splash cleanly & play smooth zoom-in when returning to Home
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.onHostResumed()
+                if (hadLaunchedExternalApp) {
+                    hadLaunchedExternalApp = false
+                    coroutineScope.launch {
+                        resumeZoomScale.snapTo(1.10f)
+                        resumeFadeAlpha.snapTo(0.25f)
+                        launch {
+                            resumeZoomScale.animateTo(1.0f, tween(280, easing = FastOutSlowInEasing))
+                        }
+                        launch {
+                            resumeFadeAlpha.animateTo(1.0f, tween(260, easing = FastOutSlowInEasing))
+                        }
+                    }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -154,6 +187,7 @@ fun HorizonHomeScreen(
 
     LaunchedEffect(launchingApp?.packageName) {
         if (launchingApp != null) {
+            hadLaunchedExternalApp = true
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
@@ -382,7 +416,8 @@ fun HorizonHomeScreen(
                     backdropStyle = BackdropStyle.PURE_OBSIDIAN,
                     customWallpaperUri = null,
                     focusedAccentArgb = null,
-                    dynamicAccentGlow = false
+                    dynamicAccentGlow = false,
+                    particlesEnabled = false
                 )
                 Column(
                     modifier = Modifier.align(Alignment.Center),
@@ -418,17 +453,19 @@ fun HorizonHomeScreen(
                     backdropStyle = state.settings.backdropStyle,
                     customWallpaperUri = state.settings.customWallpaperUri,
                     focusedAccentArgb = state.focusedApp?.accentColorArgb,
-                    dynamicAccentGlow = state.settings.dynamicAccentGlow
+                    dynamicAccentGlow = state.settings.dynamicAccentGlow,
+                    particlesEnabled = state.settings.particlesEnabled
                 )
 
                 if (!state.hasCompletedSetup) {
                     ConsoleWelcomeSetupOverlay(
                         sampleApps = state.allApps,
+                        isDefaultLauncher = state.telemetry.isDefaultLauncher,
                         isCompactHeight = isCompactHeight,
                         getCachedIcon = viewModel::getCachedIcon,
                         loadIcon = viewModel::loadIcon,
                         onPlayStepConfirm = viewModel::playConfirmSound,
-                        onOpenDefaultLauncher = viewModel::openDefaultLauncherChooser,
+                        onOpenDefaultLauncher = launchDefaultChooser,
                         onCompleteSetup = {
                             shouldPlayHomeReveal = true
                             viewModel.completeInitialSetup()
@@ -448,10 +485,15 @@ fun HorizonHomeScreen(
                         }
                     }
 
-                    // Pure smooth fade-out / fade-in transition when launching or returning from apps
+                    // PS5-style zoom-out & fade-out on launch + zoom-in on return
                     val isLaunching = launchingApp != null
+                    val launchScale by animateFloatAsState(
+                        targetValue = if (isLaunching) 1.13f else 1.0f,
+                        animationSpec = tween(durationMillis = 210, easing = FastOutSlowInEasing),
+                        label = "launchLayoutScale"
+                    )
                     val launchAlpha by animateFloatAsState(
-                        targetValue = if (isLaunching) 0.0f else 1.0f,
+                        targetValue = if (isLaunching) 0.06f else 1.0f,
                         animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
                         label = "launchLayoutAlpha"
                     )
@@ -469,7 +511,10 @@ fun HorizonHomeScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                alpha = homeAlpha.value * launchAlpha
+                                val combinedScale = launchScale * resumeZoomScale.value
+                                alpha = homeAlpha.value * launchAlpha * resumeFadeAlpha.value
+                                scaleX = combinedScale
+                                scaleY = combinedScale
                             }
                             .scrollable(
                                 state = shelfListState,
@@ -568,6 +613,7 @@ fun HorizonHomeScreen(
                                     }
                                 ) {
                                     ConsoleCardRail(
+                                        activeMenuId = state.activeMenu.id,
                                         apps = state.shelfApps,
                                         focusedApp = state.focusedApp,
                                         focusedActionTile = focusedActionTile,
@@ -618,7 +664,7 @@ fun HorizonHomeScreen(
                                     loadIcon = viewModel::loadIcon,
                                     onLaunchApp = { viewModel.launchApp(it, context as? Activity) },
                                     onOpenOptions = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
-                                    onSetDefaultLauncher = viewModel::openDefaultLauncherChooser,
+                                    onSetDefaultLauncher = launchDefaultChooser,
                                     onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
                                     onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) }
                                 )
@@ -749,17 +795,17 @@ fun HorizonHomeScreen(
                         ConsoleSettingsOverlay(
                             settings = state.settings,
                             hiddenCount = state.allApps.count { it.isHidden },
+                            isDefaultLauncher = state.telemetry.isDefaultLauncher,
                             onSelectOrientationMode = viewModel::updateOrientationMode,
                             onSelectBackdropStyle = viewModel::updateBackdropStyle,
                             onCustomWallpaperPicked = viewModel::updateCustomWallpaper,
                             onTogglePs5Sound = viewModel::setPs5SoundEnabled,
-                            onSoundVolumeChange = viewModel::setSoundVolume,
-                            onPreviewSound = viewModel::playConfirmSound,
                             onToggleFullscreen = viewModel::setFullscreenMode,
                             onToggleDynamicGlow = viewModel::setDynamicAccentGlow,
+                            onToggleParticles = viewModel::setParticlesEnabled,
                             onToggleShowNames = viewModel::setShowAppNamesOnShelf,
                             onClearHiddenApps = viewModel::clearAllHidden,
-                            onSetDefaultLauncher = viewModel::openDefaultLauncherChooser,
+                            onSetDefaultLauncher = launchDefaultChooser,
                             onClose = viewModel::closeOverlay
                         )
                     }

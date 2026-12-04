@@ -121,11 +121,11 @@ class LauncherPreferencesStore(private val context: Context) {
             settings = LauncherSettings(
                 backdropStyle = style,
                 customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
-                particlesEnabled = prefs[Keys.PARTICLES_ENABLED] ?: false,
-                dynamicAccentGlow = prefs[Keys.DYNAMIC_ACCENT_GLOW] ?: false,
+                particlesEnabled = prefs[Keys.PARTICLES_ENABLED] ?: true,
+                dynamicAccentGlow = prefs[Keys.DYNAMIC_ACCENT_GLOW] ?: true,
                 showAppNamesOnShelf = prefs[Keys.SHOW_APP_NAMES] ?: true,
                 ps5SoundEnabled = prefs[Keys.PS5_SOUND_ENABLED] ?: true,
-                soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 1.0f).coerceIn(0f, 1f),
+                soundVolume = 1.0f,
                 fullscreenMode = prefs[Keys.FULLSCREEN_MODE] ?: false,
                 orientationMode = orientation
             )

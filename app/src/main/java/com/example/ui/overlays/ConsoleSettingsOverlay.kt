@@ -1,8 +1,5 @@
 package com.example.ui.overlays
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -10,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,23 +39,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Subtitles
@@ -68,8 +61,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -98,7 +89,6 @@ import com.example.model.BackdropStyle
 import com.example.model.LauncherSettings
 import com.example.model.OrientationMode
 import com.example.ui.components.rememberConsoleFocusInteraction
-import com.example.ui.theme.ConsoleDeepNavy
 import com.example.ui.theme.ConsoleElectricBlue
 import com.example.ui.theme.ConsoleIceCyan
 import com.example.ui.theme.ConsoleObsidian
@@ -106,9 +96,8 @@ import com.example.ui.theme.ConsoleSoftGold
 import com.example.ui.theme.ConsoleSurfaceElevated
 import com.example.ui.theme.ConsoleTextPrimary
 import com.example.ui.theme.ConsoleTextSecondary
-import kotlin.math.roundToInt
 
-private const val DONATION_EMAIL = "dikanimestudio@gmail.com"
+private const val TRAKTEER_SUPPORT_URL = "https://trakteer.id/DikaNimeStudio/tip"
 
 private enum class SettingsCategory {
     AUDIO,
@@ -121,14 +110,14 @@ private enum class SettingsCategory {
 fun ConsoleSettingsOverlay(
     settings: LauncherSettings,
     hiddenCount: Int,
+    isDefaultLauncher: Boolean,
     onSelectOrientationMode: (OrientationMode) -> Unit,
     onSelectBackdropStyle: (BackdropStyle) -> Unit,
     onCustomWallpaperPicked: (String?) -> Unit,
     onTogglePs5Sound: (Boolean) -> Unit,
-    onSoundVolumeChange: (Float) -> Unit,
-    onPreviewSound: () -> Unit,
     onToggleFullscreen: (Boolean) -> Unit,
     onToggleDynamicGlow: (Boolean) -> Unit,
+    onToggleParticles: (Boolean) -> Unit,
     onToggleShowNames: (Boolean) -> Unit,
     onClearHiddenApps: () -> Unit,
     onSetDefaultLauncher: () -> Unit,
@@ -137,7 +126,6 @@ fun ConsoleSettingsOverlay(
     val context = LocalContext.current
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.AUDIO) }
     var showDonationDialog by remember { mutableStateOf(false) }
-    var copiedDonationEmail by remember { mutableStateOf(false) }
 
     BackHandler(onBack = {
         if (showDonationDialog) {
@@ -162,7 +150,6 @@ fun ConsoleSettingsOverlay(
     }
 
     val openDonationAction = {
-        copiedDonationEmail = false
         showDonationDialog = true
     }
 
@@ -271,7 +258,7 @@ fun ConsoleSettingsOverlay(
                             Triple(
                                 SettingsCategory.AUDIO,
                                 Triple(R.string.settings_cat_audio, Icons.AutoMirrored.Rounded.VolumeUp, Color.White),
-                                if (settings.ps5SoundEnabled) "Aktif • ${(settings.soundVolume * 100f).roundToInt()}%" else "Mati"
+                                if (settings.ps5SoundEnabled) "Aktif" else "Mati"
                             ),
                             Triple(
                                 SettingsCategory.DISPLAY,
@@ -286,7 +273,7 @@ fun ConsoleSettingsOverlay(
                             Triple(
                                 SettingsCategory.SYSTEM,
                                 Triple(R.string.settings_cat_system, Icons.Rounded.Home, ConsoleTextPrimary),
-                                "Launcher & Donasi"
+                                "Launcher & Dukungan"
                             )
                         )
 
@@ -329,9 +316,7 @@ fun ConsoleSettingsOverlay(
                             when (category) {
                                 SettingsCategory.AUDIO -> AudioSettingsSection(
                                     settings = settings,
-                                    onTogglePs5Sound = onTogglePs5Sound,
-                                    onSoundVolumeChange = onSoundVolumeChange,
-                                    onPreviewSound = onPreviewSound
+                                    onTogglePs5Sound = onTogglePs5Sound
                                 )
 
                                 SettingsCategory.DISPLAY -> DisplaySettingsSection(
@@ -339,6 +324,7 @@ fun ConsoleSettingsOverlay(
                                     onSelectOrientationMode = onSelectOrientationMode,
                                     onToggleFullscreen = onToggleFullscreen,
                                     onToggleDynamicGlow = onToggleDynamicGlow,
+                                    onToggleParticles = onToggleParticles,
                                     onToggleShowNames = onToggleShowNames
                                 )
 
@@ -351,6 +337,7 @@ fun ConsoleSettingsOverlay(
 
                                 SettingsCategory.SYSTEM -> SystemSettingsSection(
                                     hiddenCount = hiddenCount,
+                                    isDefaultLauncher = isDefaultLauncher,
                                     onClearHiddenApps = onClearHiddenApps,
                                     onSetDefaultLauncher = onSetDefaultLauncher,
                                     onOpenDonation = openDonationAction
@@ -370,15 +357,14 @@ fun ConsoleSettingsOverlay(
                 ) {
                     AudioSettingsSection(
                         settings = settings,
-                        onTogglePs5Sound = onTogglePs5Sound,
-                        onSoundVolumeChange = onSoundVolumeChange,
-                        onPreviewSound = onPreviewSound
+                        onTogglePs5Sound = onTogglePs5Sound
                     )
                     DisplaySettingsSection(
                         settings = settings,
                         onSelectOrientationMode = onSelectOrientationMode,
                         onToggleFullscreen = onToggleFullscreen,
                         onToggleDynamicGlow = onToggleDynamicGlow,
+                        onToggleParticles = onToggleParticles,
                         onToggleShowNames = onToggleShowNames
                     )
                     BackdropSettingsSection(
@@ -389,6 +375,7 @@ fun ConsoleSettingsOverlay(
                     )
                     SystemSettingsSection(
                         hiddenCount = hiddenCount,
+                        isDefaultLauncher = isDefaultLauncher,
                         onClearHiddenApps = onClearHiddenApps,
                         onSetDefaultLauncher = onSetDefaultLauncher,
                         onOpenDonation = openDonationAction
@@ -400,31 +387,15 @@ fun ConsoleSettingsOverlay(
     }
 
     if (showDonationDialog) {
-        DonationDialog(
-            copiedDonationEmail = copiedDonationEmail,
-            onCopyEmail = {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Donation Email", DONATION_EMAIL))
-                copiedDonationEmail = true
-            },
-            onSendEmail = {
-                val emailIntent = Intent(
-                    Intent.ACTION_SENDTO,
-                    Uri.parse("mailto:$DONATION_EMAIL?subject=${Uri.encode("Donasi Horizon Home")}")
-                )
-                runCatching { context.startActivity(emailIntent) }
-            },
-            onShareApp = {
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(
-                        Intent.EXTRA_TEXT,
-                        "Coba Horizon Home — Launcher Android modern bergaya PS5 dengan dukungan kontroler!"
-                    )
+        SupportDialog(
+            onCancel = { showDonationDialog = false },
+            onContinue = {
+                showDonationDialog = false
+                val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(TRAKTEER_SUPPORT_URL)).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
-                runCatching { context.startActivity(Intent.createChooser(shareIntent, null)) }
-            },
-            onDismiss = { showDonationDialog = false }
+                runCatching { context.startActivity(browserIntent) }
+            }
         )
     }
 }
@@ -432,9 +403,7 @@ fun ConsoleSettingsOverlay(
 @Composable
 private fun AudioSettingsSection(
     settings: LauncherSettings,
-    onTogglePs5Sound: (Boolean) -> Unit,
-    onSoundVolumeChange: (Float) -> Unit,
-    onPreviewSound: () -> Unit
+    onTogglePs5Sound: (Boolean) -> Unit
 ) {
     SettingsGroupCard(title = stringResource(R.string.sound_section_title)) {
         SettingSwitchRow(
@@ -446,64 +415,6 @@ private fun AudioSettingsSection(
             onCheckedChange = onTogglePs5Sound,
             modifier = Modifier.testTag("settings_ps5_sound_switch")
         )
-
-        AnimatedVisibility(visible = settings.ps5SoundEnabled) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.05f))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        SettingIconBadge(
-                            icon = if (settings.soundVolume <= 0.02f) Icons.AutoMirrored.Rounded.VolumeOff
-                            else Icons.AutoMirrored.Rounded.VolumeUp,
-                            tint = ConsoleIceCyan
-                        )
-                        Text(
-                            text = stringResource(R.string.ps5_sound_volume_label),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = ConsoleTextPrimary
-                        )
-                    }
-                    Text(
-                        text = "${(settings.soundVolume * 100f).roundToInt()}%",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = ConsoleIceCyan,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(ConsoleIceCyan.copy(alpha = 0.14f))
-                            .padding(horizontal = 10.dp, vertical = 3.dp)
-                    )
-                }
-
-                Slider(
-                    value = settings.soundVolume,
-                    onValueChange = onSoundVolumeChange,
-                    onValueChangeFinished = onPreviewSound,
-                    valueRange = 0f..1f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = ConsoleIceCyan,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.16f)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_sound_volume_slider")
-                )
-            }
-        }
     }
 }
 
@@ -513,6 +424,7 @@ private fun DisplaySettingsSection(
     onSelectOrientationMode: (OrientationMode) -> Unit,
     onToggleFullscreen: (Boolean) -> Unit,
     onToggleDynamicGlow: (Boolean) -> Unit,
+    onToggleParticles: (Boolean) -> Unit,
     onToggleShowNames: (Boolean) -> Unit
 ) {
     SettingsGroupCard(title = stringResource(R.string.orientation_section_title)) {
@@ -593,6 +505,16 @@ private fun DisplaySettingsSection(
             subtitle = "Latar menyesuaikan warna ikon aplikasi terpilih",
             checked = settings.dynamicAccentGlow,
             onCheckedChange = onToggleDynamicGlow
+        )
+
+        SettingSwitchRow(
+            icon = Icons.Rounded.Grain,
+            iconTint = ConsoleIceCyan,
+            title = stringResource(R.string.particles_title),
+            subtitle = stringResource(R.string.particles_subtitle),
+            checked = settings.particlesEnabled,
+            onCheckedChange = onToggleParticles,
+            modifier = Modifier.testTag("settings_particles_switch")
         )
 
         SettingSwitchRow(
@@ -766,6 +688,7 @@ private fun BackdropSettingsSection(
 @Composable
 private fun SystemSettingsSection(
     hiddenCount: Int,
+    isDefaultLauncher: Boolean,
     onClearHiddenApps: () -> Unit,
     onSetDefaultLauncher: () -> Unit,
     onOpenDonation: () -> Unit
@@ -794,31 +717,33 @@ private fun SystemSettingsSection(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.White.copy(alpha = 0.10f))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
-                .clickable(onClick = onSetDefaultLauncher)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            SettingIconBadge(icon = Icons.Rounded.Home, tint = Color.White)
-            Text(
-                text = stringResource(R.string.action_set_default_launcher),
-                style = MaterialTheme.typography.titleMedium,
-                color = ConsoleTextPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(20.dp)
-            )
+        if (!isDefaultLauncher) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                    .clickable(onClick = onSetDefaultLauncher)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SettingIconBadge(icon = Icons.Rounded.Home, tint = Color.White)
+                Text(
+                    text = stringResource(R.string.action_set_default_launcher),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ConsoleTextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
 
         val (donationFocusSource, donationFocused) = rememberConsoleFocusInteraction()
@@ -1022,15 +947,12 @@ private fun SettingSwitchRow(
 }
 
 @Composable
-private fun DonationDialog(
-    copiedDonationEmail: Boolean,
-    onCopyEmail: () -> Unit,
-    onSendEmail: () -> Unit,
-    onShareApp: () -> Unit,
-    onDismiss: () -> Unit
+private fun SupportDialog(
+    onCancel: () -> Unit,
+    onContinue: () -> Unit
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = onCancel,
         containerColor = ConsoleSurfaceElevated,
         titleContentColor = ConsoleTextPrimary,
         textContentColor = ConsoleTextSecondary,
@@ -1041,89 +963,36 @@ private fun DonationDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = stringResource(R.string.donation_dialog_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = ConsoleTextSecondary
+            )
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onCancel,
+                modifier = Modifier.testTag("support_cancel_button")
+            ) {
                 Text(
-                    text = stringResource(R.string.donation_dialog_desc),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = stringResource(R.string.donation_cancel_button),
                     color = ConsoleTextSecondary
-                )
-
-                Text(
-                    text = DONATION_EMAIL,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = ConsoleIceCyan,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ConsoleObsidian.copy(alpha = 0.65f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-
-                if (copiedDonationEmail) {
-                    Text(
-                        text = stringResource(R.string.donation_copied_toast),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ConsoleIceCyan
-                    )
-                }
-
-                OverlaySheetActionRow(
-                    icon = Icons.Rounded.ContentCopy,
-                    label = stringResource(R.string.donation_copy_email),
-                    onClick = onCopyEmail
-                )
-                OverlaySheetActionRow(
-                    icon = Icons.Rounded.Email,
-                    label = stringResource(R.string.donation_send_email),
-                    onClick = onSendEmail
-                )
-                OverlaySheetActionRow(
-                    icon = Icons.Rounded.Share,
-                    label = stringResource(R.string.donation_share_app),
-                    onClick = onShareApp
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onContinue,
+                modifier = Modifier.testTag("support_continue_button")
+            ) {
                 Text(
-                    text = stringResource(R.string.cd_close),
-                    color = ConsoleIceCyan
+                    text = stringResource(R.string.donation_continue_button),
+                    color = ConsoleIceCyan,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
     )
-}
-
-@Composable
-private fun OverlaySheetActionRow(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = ConsoleIceCyan,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = ConsoleTextPrimary
-        )
-    }
 }
 
 private fun OrientationMode.shortLabel(): String = when (this) {

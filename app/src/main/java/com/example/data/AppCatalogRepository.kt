@@ -3,6 +3,7 @@ package com.example.data
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.ActivityOptions
+import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
 import android.content.ComponentName
@@ -84,6 +85,7 @@ class AppCatalogRepository(
 
     private val accentCache = ConcurrentHashMap<String, Long>()
     private val focusedAccentFlow = MutableStateFlow<Pair<String, Long>?>(null)
+    private val telemetryRefreshFlow = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     private val trimCallbacks = object : ComponentCallbacks2 {
         override fun onTrimMemory(level: Int) {
@@ -151,6 +153,10 @@ class AppCatalogRepository(
 
     fun observeFocusedAccent(): Flow<Pair<String, Long>?> = focusedAccentFlow
 
+    fun refreshTelemetry() {
+        telemetryRefreshFlow.tryEmit(Unit)
+    }
+
     fun observeSystemTelemetry(): Flow<SystemTelemetry> = callbackFlow {
         val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
         val dateFormat = SimpleDateFormat("EEE, d MMM", Locale.forLanguageTag("id-ID"))
@@ -217,7 +223,14 @@ class AppCatalogRepository(
         }
         runCatching { cm?.registerDefaultNetworkCallback(networkCallback) }
 
+        val refreshJob = launch {
+            telemetryRefreshFlow.collect {
+                trySend(snapshot())
+            }
+        }
+
         awaitClose {
+            refreshJob.cancel()
             runCatching { context.unregisterReceiver(systemReceiver) }
             runCatching { cm?.unregisterNetworkCallback(networkCallback) }
         }
@@ -310,6 +323,19 @@ class AppCatalogRepository(
         runCatching { context.startActivity(intent) }
     }
 
+    fun createDefaultLauncherChooserIntent(): Intent {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            if (roleManager != null &&
+                roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+                !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+            ) {
+                return roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
+            }
+        }
+        return Intent(Settings.ACTION_HOME_SETTINGS)
+    }
+
     fun openHomeLauncherChooser() {
         val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -384,6 +410,12 @@ class AppCatalogRepository(
     }
 
     fun isHorizonDefaultLauncher(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                return roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+            }
+        }
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
         }

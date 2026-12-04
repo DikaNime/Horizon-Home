@@ -1,5 +1,5 @@
 {
-  "name": "Horizon Home",
+  "name": "PS5 Launcher",
   "description": "Launcher Android bergaya konsol next-gen (PS5-inspired) dengan rak aplikasi mengambang, latar belakang dinamis, dan pusat kontrol.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

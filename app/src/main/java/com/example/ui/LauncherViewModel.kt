@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Activity
 import android.app.Application
+import android.content.Intent
 import androidx.compose.ui.graphics.ImageBitmap
 import java.lang.ref.WeakReference
 import androidx.lifecycle.AndroidViewModel
@@ -73,7 +74,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsStore.stateFlow,
         _activeMenuId
     ) { rawApps, telemetry, persisted, activeMenuId ->
-        val homeMenu = ConsoleMenu(id = MENU_ID_HOME, title = "Home", isDefaultHome = true)
+        val homeMenu = ConsoleMenu(id = MENU_ID_HOME, title = "Beranda", isDefaultHome = true)
         val allMenus = listOf(homeMenu) + persisted.customMenus
         val activeMenu = allMenus.firstOrNull { it.id == activeMenuId } ?: homeMenu
         val activeMenuPackages = persisted.menuPackages[activeMenu.id] ?: emptySet()
@@ -174,17 +175,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .collect { enabled ->
                     if (enabled != null) {
                         soundEngine.enabled = enabled
-                    }
-                }
-        }
-
-        viewModelScope.launch {
-            uiState
-                .map { (it as? LauncherUiState.Ready)?.settings?.soundVolume }
-                .distinctUntilChanged()
-                .collect { volume ->
-                    if (volume != null) {
-                        soundEngine.volume = volume
                     }
                 }
         }
@@ -332,17 +322,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val activityRef = callerActivity?.let(::WeakReference)
 
         viewModelScope.launch {
-            delay(175L)
+            delay(145L)
             if (repository.launchApp(app, activityRef?.get())) {
                 prefsStore.recordLaunch(app.packageName)
             }
-            delay(260L)
+            delay(240L)
             _launchingApp.value = null
         }
     }
 
     fun onHostResumed() {
-        if (_launchingApp.value != null && System.currentTimeMillis() - launchStartedAtMs > 180L) {
+        repository.refreshTelemetry()
+        if (_launchingApp.value != null && System.currentTimeMillis() - launchStartedAtMs > 160L) {
             _launchingApp.value = null
         }
     }
@@ -473,6 +464,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setParticlesEnabled(enabled: Boolean) {
+        soundEngine.playConfirm()
+        viewModelScope.launch {
+            prefsStore.setParticlesEnabled(enabled)
+        }
+    }
+
     fun setShowAppNamesOnShelf(show: Boolean) {
         soundEngine.playConfirm()
         viewModelScope.launch {
@@ -490,6 +488,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun openAppInfo(packageName: String) {
         repository.openAppInfo(packageName)
     }
+
+    fun getDefaultLauncherIntent(): Intent = repository.createDefaultLauncherChooserIntent()
 
     fun openDefaultLauncherChooser() {
         soundEngine.playConfirm()

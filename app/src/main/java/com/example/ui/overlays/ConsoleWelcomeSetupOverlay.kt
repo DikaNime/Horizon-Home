@@ -76,6 +76,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ConsoleWelcomeSetupOverlay(
     sampleApps: List<InstalledApp>,
+    isDefaultLauncher: Boolean,
     isCompactHeight: Boolean,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
@@ -96,7 +97,7 @@ fun ConsoleWelcomeSetupOverlay(
 
     val showcaseApps = remember(sampleApps) { sampleApps.take(6) }
 
-    LaunchedEffect(step) {
+    LaunchedEffect(step, isDefaultLauncher) {
         if (step == 0) {
             launch {
                 titleAlpha.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
@@ -107,6 +108,8 @@ fun ConsoleWelcomeSetupOverlay(
             delay(180L)
             buttonAlpha.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
             runCatching { nextFocusRequester.requestFocus() }
+        } else if (isDefaultLauncher) {
+            onCompleteSetup()
         } else {
             delay(80L)
             runCatching { defaultFocusRequester.requestFocus() }
@@ -154,9 +157,14 @@ fun ConsoleWelcomeSetupOverlay(
                             }
                             Key.ButtonA, Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
                                 if (step2FocusIndex == 0) {
-                                    onOpenDefaultLauncher()
+                                    if (isDefaultLauncher) {
+                                        onCompleteSetup()
+                                    } else {
+                                        onOpenDefaultLauncher()
+                                    }
+                                } else {
+                                    onCompleteSetup()
                                 }
-                                onCompleteSetup()
                                 true
                             }
                             else -> false
@@ -413,8 +421,11 @@ fun ConsoleWelcomeSetupOverlay(
                                     interactionSource = defaultFocusSource,
                                     indication = LocalIndication.current
                                 ) {
-                                    onOpenDefaultLauncher()
-                                    onCompleteSetup()
+                                    if (isDefaultLauncher) {
+                                        onCompleteSetup()
+                                    } else {
+                                        onOpenDefaultLauncher()
+                                    }
                                 }
                                 .padding(horizontal = 24.dp)
                                 .testTag("setup_default_button"),

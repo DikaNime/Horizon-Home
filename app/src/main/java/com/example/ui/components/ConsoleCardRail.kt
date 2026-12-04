@@ -70,10 +70,16 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -94,12 +100,14 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 
 private val Ps5EaseOut = CubicBezierEasing(0.16f, 0.88f, 0.22f, 1.0f)
 
 @Composable
 fun ConsoleCardRail(
+    activeMenuId: String,
     apps: List<InstalledApp>,
     focusedApp: InstalledApp?,
     focusedActionTile: ShelfActionTile?,
@@ -236,8 +244,30 @@ fun ConsoleCardRail(
             }
     }
 
-    // Smooth frame-locked PS5 horizontal glide for taps, D-Pad, and Stick
-    LaunchedEffect(targetScrollIndex) {
+    // Single race-free coordinator for menu switching and target locking
+    var lastMenuId by remember { mutableStateOf(activeMenuId) }
+    LaunchedEffect(activeMenuId, targetScrollIndex, apps.size) {
+        val menuChanged = lastMenuId != activeMenuId
+        lastMenuId = activeMenuId
+        if (menuChanged) {
+            glideJob?.cancel()
+            pendingUserSnap = false
+            touchLockedTargetIndex = -1
+            isProgrammaticGlide = true
+            try {
+                val safeTarget = targetScrollIndex.coerceAtLeast(0)
+                listState.scrollToItem(index = safeTarget, scrollOffset = 0)
+                withFrameNanos { }
+                val alignedItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == safeTarget }
+                if (alignedItem != null && abs(alignedItem.offset) > 1) {
+                    listState.scrollToItem(index = safeTarget, scrollOffset = 0)
+                }
+            } finally {
+                isProgrammaticGlide = false
+            }
+            return@LaunchedEffect
+        }
+
         if (targetScrollIndex < 0) return@LaunchedEffect
         pendingUserSnap = false
         if (touchLockedTargetIndex == targetScrollIndex) {
@@ -264,7 +294,7 @@ fun ConsoleCardRail(
             .focusProperties { canFocus = false }
     ) {
         val isPortraitLayout = maxWidth < 560.dp
-        val startLockPadding = if (isPortraitLayout) 52.dp else 34.dp
+        val startLockPadding = if (isPortraitLayout) 52.dp else 58.dp
         val endLockPadding = (maxWidth - focusedTileSize - startLockPadding).coerceAtLeast(24.dp)
 
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -423,7 +453,7 @@ private fun ConsoleAppTile(
         }
     }
 
-    // Continuous C1-smooth idle cycle (zero seam when pulse/gleam ends or repeats)
+    // Continuous C1-smooth slow perimeter cycle (6800ms, seamless wrap around all 4 sides)
     val idlePhase: Float
     if (ringAlpha > 0.02f) {
         val idleTransition = rememberInfiniteTransition(label = "ps5BorderIdle")
@@ -431,7 +461,7 @@ private fun ConsoleAppTile(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4600, easing = LinearEasing),
+                animation = tween(durationMillis = 6800, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "borderIdlePhase"
@@ -441,8 +471,7 @@ private fun ConsoleAppTile(
         idlePhase = 0f
     }
 
-    // Smooth cosine breath (starts & ends seamlessly at 0.72f with zero velocity seam)
-    val borderBreath = 0.72f + 0.28f * (0.5f - 0.5f * cos(2.0 * PI * idlePhase).toFloat())
+    val borderBreath = 0.78f + 0.22f * (0.5f - 0.5f * cos(2.0 * PI * idlePhase).toFloat())
 
     val outerRadius = if (isFocused) 18.dp else 13.dp
     val innerRadius = if (isFocused) 15.dp else 13.dp
@@ -450,6 +479,10 @@ private fun ConsoleAppTile(
 
     val topGlassAlpha = 0.07f + highlightMix * 0.11f
     val bottomGlassColor = Color(0xA60B0C10)
+
+    val borderPath = remember { Path() }
+    val segmentPath = remember { Path() }
+    val pathMeasure = remember { PathMeasure() }
 
     Box(
         modifier = Modifier
@@ -459,46 +492,15 @@ private fun ConsoleAppTile(
             .drawWithContent {
                 drawContent()
                 if (ringAlpha > 0.01f) {
-                    val strokePx = 2.dp.toPx()
-                    val halfStroke = strokePx / 2f
-                    val radiusPx = outerRadius.toPx()
-                    val topLeft = Offset(halfStroke, halfStroke)
-                    val rectSize = Size(size.width - strokePx, size.height - strokePx)
-                    val corner = CornerRadius(radiusPx, radiusPx)
-
-                    // Calm frosted PS5 white border line with smooth sinusoidal fade breath
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.82f * borderBreath * ringAlpha),
-                        topLeft = topLeft,
-                        size = rectSize,
-                        cornerRadius = corner,
-                        style = Stroke(width = strokePx)
+                    drawPs5PerimeterBorder(
+                        cornerRadiusPx = outerRadius.toPx(),
+                        ringAlpha = ringAlpha,
+                        borderBreath = borderBreath,
+                        idlePhase = idlePhase,
+                        borderPath = borderPath,
+                        segmentPath = segmentPath,
+                        pathMeasure = pathMeasure
                     )
-
-                    // Smooth fade-in/fade-out idle diagonal highlight along the border (top-left -> bottom-right)
-                    val u = ((idlePhase - 0.12f) / 0.68f).coerceIn(0f, 1f)
-                    val gleamEnvelope = sin(PI * u).toFloat().coerceIn(0f, 1f)
-                    if (gleamEnvelope > 0.01f) {
-                        val c = -0.25f + u * 1.50f
-                        val bandX = size.width * 0.34f
-                        val bandY = size.height * 0.34f
-                        val gleamBrush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.94f * gleamEnvelope * ringAlpha),
-                                Color.Transparent
-                            ),
-                            start = Offset(c * size.width - bandX, c * size.height - bandY),
-                            end = Offset(c * size.width + bandX, c * size.height + bandY)
-                        )
-                        drawRoundRect(
-                            brush = gleamBrush,
-                            topLeft = topLeft,
-                            size = rectSize,
-                            cornerRadius = corner,
-                            style = Stroke(width = strokePx)
-                        )
-                    }
                 }
             }
             .padding(ringGap)
@@ -644,7 +646,7 @@ private fun ConsoleActionEndTile(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4600, easing = LinearEasing),
+                animation = tween(durationMillis = 6800, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "actionBorderIdlePhase"
@@ -654,10 +656,14 @@ private fun ConsoleActionEndTile(
         idlePhase = 0f
     }
 
-    val borderBreath = 0.72f + 0.28f * (0.5f - 0.5f * cos(2.0 * PI * idlePhase).toFloat())
+    val borderBreath = 0.78f + 0.22f * (0.5f - 0.5f * cos(2.0 * PI * idlePhase).toFloat())
     val outerRadius = if (isFocused) 18.dp else 13.dp
     val innerRadius = if (isFocused) 15.dp else 13.dp
     val ringGap = if (isFocused) 3.dp else 0.dp
+
+    val borderPath = remember { Path() }
+    val segmentPath = remember { Path() }
+    val pathMeasure = remember { PathMeasure() }
 
     Box(
         modifier = modifier
@@ -667,44 +673,15 @@ private fun ConsoleActionEndTile(
             .drawWithContent {
                 drawContent()
                 if (ringAlpha > 0.01f) {
-                    val strokePx = 2.dp.toPx()
-                    val halfStroke = strokePx / 2f
-                    val radiusPx = outerRadius.toPx()
-                    val topLeft = Offset(halfStroke, halfStroke)
-                    val rectSize = Size(size.width - strokePx, size.height - strokePx)
-                    val corner = CornerRadius(radiusPx, radiusPx)
-
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.82f * borderBreath * ringAlpha),
-                        topLeft = topLeft,
-                        size = rectSize,
-                        cornerRadius = corner,
-                        style = Stroke(width = strokePx)
+                    drawPs5PerimeterBorder(
+                        cornerRadiusPx = outerRadius.toPx(),
+                        ringAlpha = ringAlpha,
+                        borderBreath = borderBreath,
+                        idlePhase = idlePhase,
+                        borderPath = borderPath,
+                        segmentPath = segmentPath,
+                        pathMeasure = pathMeasure
                     )
-
-                    val u = ((idlePhase - 0.12f) / 0.68f).coerceIn(0f, 1f)
-                    val gleamEnvelope = sin(PI * u).toFloat().coerceIn(0f, 1f)
-                    if (gleamEnvelope > 0.01f) {
-                        val c = -0.25f + u * 1.50f
-                        val bandX = size.width * 0.34f
-                        val bandY = size.height * 0.34f
-                        val gleamBrush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.94f * gleamEnvelope * ringAlpha),
-                                Color.Transparent
-                            ),
-                            start = Offset(c * size.width - bandX, c * size.height - bandY),
-                            end = Offset(c * size.width + bandX, c * size.height + bandY)
-                        )
-                        drawRoundRect(
-                            brush = gleamBrush,
-                            topLeft = topLeft,
-                            size = rectSize,
-                            cornerRadius = corner,
-                            style = Stroke(width = strokePx)
-                        )
-                    }
                 }
             }
             .padding(ringGap)
@@ -847,3 +824,81 @@ private suspend fun smoothGlideToIndex(
         }
     }
 }
+
+private fun DrawScope.drawPs5PerimeterBorder(
+    cornerRadiusPx: Float,
+    ringAlpha: Float,
+    borderBreath: Float,
+    idlePhase: Float,
+    borderPath: Path,
+    segmentPath: Path,
+    pathMeasure: PathMeasure
+) {
+    val baseStrokePx = 2.dp.toPx()
+    val halfStroke = baseStrokePx / 2f
+    val topLeft = Offset(halfStroke, halfStroke)
+    val rectSize = Size(size.width - baseStrokePx, size.height - baseStrokePx)
+    val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+
+    // Subtle frosted perimeter base so the traveling white edge beam stands out clearly
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.34f * borderBreath * ringAlpha),
+        topLeft = topLeft,
+        size = rectSize,
+        cornerRadius = corner,
+        style = Stroke(width = baseStrokePx)
+    )
+
+    borderPath.reset()
+    borderPath.addRoundRect(
+        RoundRect(
+            left = halfStroke,
+            top = halfStroke,
+            right = size.width - halfStroke,
+            bottom = size.height - halfStroke,
+            cornerRadius = corner
+        )
+    )
+    pathMeasure.setPath(borderPath, true)
+    val totalLen = pathMeasure.length
+    if (totalLen <= 1f) return
+
+    // Slow continuous light segment traveling smoothly around all 4 edges with bell-curve fade-in/out
+    val arcLen = totalLen * 0.44f
+    val slices = 18
+    val sliceLen = arcLen / slices
+    val headDistance = idlePhase * totalLen
+    val coreStrokePx = 2.6.dp.toPx()
+    val haloStrokePx = 4.6.dp.toPx()
+
+    for (k in 0 until slices) {
+        val sliceFraction = (k + 0.5f) / slices
+        val fadeEnvelope = sin(PI * sliceFraction).toFloat().coerceIn(0f, 1f).pow(1.35f)
+        if (fadeEnvelope <= 0.01f) continue
+
+        val segStartRaw = headDistance + k * sliceLen
+        val segStart = ((segStartRaw % totalLen) + totalLen) % totalLen
+        val segEnd = segStart + sliceLen * 1.18f // Slight overlap eliminates subpixel gaps
+
+        segmentPath.reset()
+        if (segEnd <= totalLen) {
+            pathMeasure.getSegment(segStart, segEnd, segmentPath, true)
+        } else {
+            pathMeasure.getSegment(segStart, totalLen, segmentPath, true)
+            pathMeasure.getSegment(0f, segEnd - totalLen, segmentPath, true)
+        }
+
+        val alpha = (fadeEnvelope * borderBreath * ringAlpha).coerceIn(0f, 1f)
+        drawPath(
+            path = segmentPath,
+            color = Color.White.copy(alpha = 0.30f * alpha),
+            style = Stroke(width = haloStrokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        drawPath(
+            path = segmentPath,
+            color = Color.White.copy(alpha = 0.98f * alpha),
+            style = Stroke(width = coreStrokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+

@@ -140,11 +140,7 @@ class AppCatalogRepository(
             addAction(Intent.ACTION_PACKAGE_REPLACED)
             addDataScheme("package")
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            context.registerReceiver(receiver, filter)
-        }
+        context.registerReceiver(receiver, filter)
 
         awaitClose {
             runCatching { context.unregisterReceiver(receiver) }
@@ -405,7 +401,7 @@ class AppCatalogRepository(
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
             }
             bitmap.recycle()
-            Uri.fromFile(destFile).toString()
+            destFile.absolutePath
         }.getOrNull()
     }
 

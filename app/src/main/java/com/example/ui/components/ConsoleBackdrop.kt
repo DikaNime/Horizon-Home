@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -9,11 +10,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -22,20 +26,24 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.example.R
 import com.example.model.BackdropStyle
 import com.example.ui.theme.ConsoleDeepNavy
 import com.example.ui.theme.ConsoleMidnight
 import com.example.ui.theme.ConsoleObsidian
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -119,28 +127,44 @@ fun ConsoleBackdrop(
                         )
                     )
             )
-        } else {
-            val request = remember(effectiveStyle, customWallpaperUri) {
-                val data: Any = when (effectiveStyle) {
-                    BackdropStyle.HORIZON_BLUE -> R.drawable.img_console_backdrop_clean_1796315226896
-                    BackdropStyle.MEDIA_AURORA -> R.drawable.img_media_backdrop_clean_1796315228856
-                    BackdropStyle.CUSTOM_PHOTO -> Uri.parse(customWallpaperUri)
-                    BackdropStyle.PURE_OBSIDIAN -> R.drawable.img_console_backdrop_clean_1796315226896
+        } else if (effectiveStyle == BackdropStyle.CUSTOM_PHOTO) {
+            val customBitmap by produceState<ImageBitmap?>(
+                initialValue = null,
+                key1 = customWallpaperUri
+            ) {
+                value = withContext(Dispatchers.IO) {
+                    loadLocalWallpaperBitmap(context, customWallpaperUri)
                 }
-                ImageRequest.Builder(context)
-                    .data(data)
-                    .size(1280)
-                    .bitmapConfig(Bitmap.Config.RGB_565)
-                    .error(R.drawable.img_console_backdrop_clean_1796315226896)
-                    .crossfade(false)
-                    .build()
             }
-            AsyncImage(
-                model = request,
+            if (customBitmap != null) {
+                Image(
+                    bitmap = customBitmap!!,
+                    contentDescription = stringResource(R.string.cd_backdrop),
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.78f,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Image(
+                    painter = painterResource(id = R.drawable.img_console_backdrop_clean_1796315226896),
+                    contentDescription = stringResource(R.string.cd_backdrop),
+                    contentScale = ContentScale.Crop,
+                    colorFilter = monochromeFilter,
+                    alpha = 0.56f,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        } else {
+            val resId = when (effectiveStyle) {
+                BackdropStyle.MEDIA_AURORA -> R.drawable.img_media_backdrop_clean_1796315228856
+                else -> R.drawable.img_console_backdrop_clean_1796315226896
+            }
+            Image(
+                painter = painterResource(id = resId),
                 contentDescription = stringResource(R.string.cd_backdrop),
                 contentScale = ContentScale.Crop,
-                colorFilter = if (effectiveStyle != BackdropStyle.CUSTOM_PHOTO) monochromeFilter else null,
-                alpha = if (effectiveStyle == BackdropStyle.CUSTOM_PHOTO) 0.78f else 0.56f,
+                colorFilter = monochromeFilter,
+                alpha = 0.56f,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -361,3 +385,24 @@ private data class Ps5MicroParticle(
     val baseAlpha: Float,
     val twinkleOffset: Float
 )
+
+private fun loadLocalWallpaperBitmap(
+    context: android.content.Context,
+    rawLocation: String?
+): ImageBitmap? {
+    if (rawLocation.isNullOrBlank()) return null
+    return runCatching {
+        val opts = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        val path = if (rawLocation.startsWith("file://")) Uri.parse(rawLocation).path else rawLocation
+        val bitmap = if (!path.isNullOrBlank() && File(path).exists()) {
+            BitmapFactory.decodeFile(path, opts)
+        } else {
+            context.contentResolver.openInputStream(Uri.parse(rawLocation))?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
+            }
+        }
+        bitmap?.asImageBitmap()
+    }.getOrNull()
+}

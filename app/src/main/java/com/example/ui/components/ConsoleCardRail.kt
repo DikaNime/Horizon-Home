@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import android.graphics.Matrix as AndroidMatrix
+import android.graphics.Paint as AndroidPaint
+import android.graphics.RectF as AndroidRectF
+import android.graphics.SweepGradient as AndroidSweepGradient
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -53,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,18 +75,15 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -100,7 +102,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.sin
 
 private val Ps5EaseOut = CubicBezierEasing(0.16f, 0.88f, 0.22f, 1.0f)
@@ -278,6 +279,17 @@ fun ConsoleCardRail(
         startSmoothGlide(targetScrollIndex, durationNanos = 350_000_000L)
     }
 
+    val borderInfinite = rememberInfiniteTransition(label = "ps5BorderFlow")
+    val borderAngleState = borderInfinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ps5BorderAngle"
+    )
+
     val focusedTileSize = if (isCompactHeight) 74.dp else 88.dp
     val unfocusedTileSize = if (isCompactHeight) 48.dp else 56.dp
 
@@ -325,6 +337,7 @@ fun ConsoleCardRail(
                         isShelfActive = isShelfActive,
                         focusedTileSize = focusedTileSize,
                         unfocusedTileSize = unfocusedTileSize,
+                        borderAngleState = borderAngleState,
                         getCachedIcon = getCachedIcon,
                         loadIcon = loadIcon,
                         onClick = {
@@ -344,6 +357,7 @@ fun ConsoleCardRail(
                         isFocused = isAddFocused,
                         isShelfActive = isShelfActive,
                         highlighted = apps.isEmpty(),
+                        borderAngleState = borderAngleState,
                         onClick = {
                             if (isAddFocused || apps.isEmpty()) onOpenAddToHome()
                             else onFocusActionTile(ShelfActionTile.ADD_APP)
@@ -362,6 +376,7 @@ fun ConsoleCardRail(
                         isFocused = isLibFocused,
                         isShelfActive = isShelfActive,
                         highlighted = false,
+                        borderAngleState = borderAngleState,
                         onClick = {
                             if (isLibFocused) onOpenLibrary()
                             else onFocusActionTile(ShelfActionTile.LIBRARY)
@@ -403,6 +418,7 @@ private fun ConsoleAppTile(
     isShelfActive: Boolean,
     focusedTileSize: Dp,
     unfocusedTileSize: Dp,
+    borderAngleState: State<Float>,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onClick: () -> Unit,
@@ -453,26 +469,6 @@ private fun ConsoleAppTile(
         }
     }
 
-    // Continuous C1-smooth slow perimeter cycle (6800ms, seamless wrap around all 4 sides)
-    val idlePhase: Float
-    if (ringAlpha > 0.02f) {
-        val idleTransition = rememberInfiniteTransition(label = "ps5BorderIdle")
-        val phase by idleTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 6800, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "borderIdlePhase"
-        )
-        idlePhase = phase
-    } else {
-        idlePhase = 0f
-    }
-
-    val borderBreath = 0.78f + 0.22f * (0.5f - 0.5f * cos(2.0 * PI * idlePhase).toFloat())
-
     val outerRadius = if (isFocused) 18.dp else 13.dp
     val innerRadius = if (isFocused) 15.dp else 13.dp
     val ringGap = if (isFocused) 3.dp else 0.dp
@@ -480,9 +476,7 @@ private fun ConsoleAppTile(
     val topGlassAlpha = 0.07f + highlightMix * 0.11f
     val bottomGlassColor = Color(0xA60B0C10)
 
-    val borderPath = remember { Path() }
-    val segmentPath = remember { Path() }
-    val pathMeasure = remember { PathMeasure() }
+    val borderPainter = remember { Ps5BorderPainter() }
 
     Box(
         modifier = Modifier
@@ -495,11 +489,8 @@ private fun ConsoleAppTile(
                     drawPs5PerimeterBorder(
                         cornerRadiusPx = outerRadius.toPx(),
                         ringAlpha = ringAlpha,
-                        borderBreath = borderBreath,
-                        idlePhase = idlePhase,
-                        borderPath = borderPath,
-                        segmentPath = segmentPath,
-                        pathMeasure = pathMeasure
+                        angleDeg = borderAngleState.value,
+                        painter = borderPainter
                     )
                 }
             }
@@ -603,6 +594,7 @@ private fun ConsoleActionEndTile(
     isFocused: Boolean,
     isShelfActive: Boolean,
     highlighted: Boolean,
+    borderAngleState: State<Float>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -639,31 +631,11 @@ private fun ConsoleActionEndTile(
         }
     }
 
-    val idlePhase: Float
-    if (ringAlpha > 0.02f) {
-        val idleTransition = rememberInfiniteTransition(label = "ps5ActionBorderIdle")
-        val phase by idleTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 6800, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "actionBorderIdlePhase"
-        )
-        idlePhase = phase
-    } else {
-        idlePhase = 0f
-    }
-
-    val borderBreath = 0.78f + 0.22f * (0.5f - 0.5f * cos(2.0 * PI * idlePhase).toFloat())
     val outerRadius = if (isFocused) 18.dp else 13.dp
     val innerRadius = if (isFocused) 15.dp else 13.dp
     val ringGap = if (isFocused) 3.dp else 0.dp
 
-    val borderPath = remember { Path() }
-    val segmentPath = remember { Path() }
-    val pathMeasure = remember { PathMeasure() }
+    val borderPainter = remember { Ps5BorderPainter() }
 
     Box(
         modifier = modifier
@@ -676,11 +648,8 @@ private fun ConsoleActionEndTile(
                     drawPs5PerimeterBorder(
                         cornerRadiusPx = outerRadius.toPx(),
                         ringAlpha = ringAlpha,
-                        borderBreath = borderBreath,
-                        idlePhase = idlePhase,
-                        borderPath = borderPath,
-                        segmentPath = segmentPath,
-                        pathMeasure = pathMeasure
+                        angleDeg = borderAngleState.value,
+                        painter = borderPainter
                     )
                 }
             }
@@ -825,80 +794,108 @@ private suspend fun smoothGlideToIndex(
     }
 }
 
-private fun DrawScope.drawPs5PerimeterBorder(
-    cornerRadiusPx: Float,
-    ringAlpha: Float,
-    borderBreath: Float,
-    idlePhase: Float,
-    borderPath: Path,
-    segmentPath: Path,
-    pathMeasure: PathMeasure
-) {
-    val baseStrokePx = 2.dp.toPx()
-    val halfStroke = baseStrokePx / 2f
-    val topLeft = Offset(halfStroke, halfStroke)
-    val rectSize = Size(size.width - baseStrokePx, size.height - baseStrokePx)
-    val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+private class Ps5BorderPainter {
+    val haloPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.STROKE
+    }
+    val corePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.STROKE
+    }
+    val shaderMatrix = AndroidMatrix()
+    val rectF = AndroidRectF()
+    private var cachedW = -1f
+    private var cachedH = -1f
+    private var shader: AndroidSweepGradient? = null
 
-    // Subtle frosted perimeter base so the traveling white edge beam stands out clearly
-    drawRoundRect(
-        color = Color.White.copy(alpha = 0.34f * borderBreath * ringAlpha),
-        topLeft = topLeft,
-        size = rectSize,
-        cornerRadius = corner,
-        style = Stroke(width = baseStrokePx)
-    )
-
-    borderPath.reset()
-    borderPath.addRoundRect(
-        RoundRect(
-            left = halfStroke,
-            top = halfStroke,
-            right = size.width - halfStroke,
-            bottom = size.height - halfStroke,
-            cornerRadius = corner
-        )
-    )
-    pathMeasure.setPath(borderPath, true)
-    val totalLen = pathMeasure.length
-    if (totalLen <= 1f) return
-
-    // Slow continuous light segment traveling smoothly around all 4 edges with bell-curve fade-in/out
-    val arcLen = totalLen * 0.44f
-    val slices = 18
-    val sliceLen = arcLen / slices
-    val headDistance = idlePhase * totalLen
-    val coreStrokePx = 2.6.dp.toPx()
-    val haloStrokePx = 4.6.dp.toPx()
-
-    for (k in 0 until slices) {
-        val sliceFraction = (k + 0.5f) / slices
-        val fadeEnvelope = sin(PI * sliceFraction).toFloat().coerceIn(0f, 1f).pow(1.35f)
-        if (fadeEnvelope <= 0.01f) continue
-
-        val segStartRaw = headDistance + k * sliceLen
-        val segStart = ((segStartRaw % totalLen) + totalLen) % totalLen
-        val segEnd = segStart + sliceLen * 1.18f // Slight overlap eliminates subpixel gaps
-
-        segmentPath.reset()
-        if (segEnd <= totalLen) {
-            pathMeasure.getSegment(segStart, segEnd, segmentPath, true)
-        } else {
-            pathMeasure.getSegment(segStart, totalLen, segmentPath, true)
-            pathMeasure.getSegment(0f, segEnd - totalLen, segmentPath, true)
+    fun getOrCreateShader(width: Float, height: Float): AndroidSweepGradient {
+        if (shader == null || width != cachedW || height != cachedH) {
+            cachedW = width
+            cachedH = height
+            shader = AndroidSweepGradient(
+                width * 0.5f,
+                height * 0.5f,
+                PERIMETER_COLORS,
+                PERIMETER_STOPS
+            )
         }
+        return shader!!
+    }
 
-        val alpha = (fadeEnvelope * borderBreath * ringAlpha).coerceIn(0f, 1f)
-        drawPath(
-            path = segmentPath,
-            color = Color.White.copy(alpha = 0.30f * alpha),
-            style = Stroke(width = haloStrokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    private companion object {
+        val PERIMETER_COLORS = intArrayOf(
+            android.graphics.Color.argb(0, 255, 255, 255),
+            android.graphics.Color.argb(0, 255, 255, 255),
+            android.graphics.Color.argb(24, 255, 255, 255),
+            android.graphics.Color.argb(76, 255, 255, 255),
+            android.graphics.Color.argb(158, 255, 255, 255),
+            android.graphics.Color.argb(232, 255, 255, 255),
+            android.graphics.Color.argb(255, 255, 255, 255),
+            android.graphics.Color.argb(232, 255, 255, 255),
+            android.graphics.Color.argb(158, 255, 255, 255),
+            android.graphics.Color.argb(76, 255, 255, 255),
+            android.graphics.Color.argb(24, 255, 255, 255),
+            android.graphics.Color.argb(0, 255, 255, 255),
+            android.graphics.Color.argb(0, 255, 255, 255)
         )
-        drawPath(
-            path = segmentPath,
-            color = Color.White.copy(alpha = 0.98f * alpha),
-            style = Stroke(width = coreStrokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val PERIMETER_STOPS = floatArrayOf(
+            0.00f,
+            0.14f,
+            0.24f,
+            0.31f,
+            0.38f,
+            0.44f,
+            0.50f,
+            0.56f,
+            0.62f,
+            0.69f,
+            0.76f,
+            0.86f,
+            1.00f
         )
     }
 }
 
+private fun DrawScope.drawPs5PerimeterBorder(
+    cornerRadiusPx: Float,
+    ringAlpha: Float,
+    angleDeg: Float,
+    painter: Ps5BorderPainter
+) {
+    val breath = 0.84f + 0.16f * (0.5f - 0.5f * cos(angleDeg * (PI / 180.0)).toFloat())
+    val inset = 1.2.dp.toPx()
+    val baseStrokePx = 1.8.dp.toPx()
+    val coreStrokePx = 2.2.dp.toPx()
+    val haloStrokePx = 4.2.dp.toPx()
+    val rectW = (size.width - inset * 2f).coerceAtLeast(1f)
+    val rectH = (size.height - inset * 2f).coerceAtLeast(1f)
+    val adjustedCorner = (cornerRadiusPx - inset * 0.5f).coerceAtLeast(1f)
+
+    // Continuous subtle frosted outline around all 4 sides
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.28f * breath * ringAlpha),
+        topLeft = Offset(inset, inset),
+        size = Size(rectW, rectH),
+        cornerRadius = CornerRadius(adjustedCorner, adjustedCorner),
+        style = Stroke(width = baseStrokePx)
+    )
+
+    val sweep = painter.getOrCreateShader(size.width, size.height)
+    painter.shaderMatrix.setRotate(angleDeg, size.width * 0.5f, size.height * 0.5f)
+    sweep.setLocalMatrix(painter.shaderMatrix)
+
+    painter.rectF.set(inset, inset, size.width - inset, size.height - inset)
+
+    painter.haloPaint.shader = sweep
+    painter.haloPaint.strokeWidth = haloStrokePx
+    painter.haloPaint.alpha = (78f * breath * ringAlpha).toInt().coerceIn(0, 255)
+
+    painter.corePaint.shader = sweep
+    painter.corePaint.strokeWidth = coreStrokePx
+    painter.corePaint.alpha = (250f * breath * ringAlpha).toInt().coerceIn(0, 255)
+
+    drawIntoCanvas { canvas ->
+        val native = canvas.nativeCanvas
+        native.drawRoundRect(painter.rectF, adjustedCorner, adjustedCorner, painter.haloPaint)
+        native.drawRoundRect(painter.rectF, adjustedCorner, adjustedCorner, painter.corePaint)
+    }
+}

@@ -1,7 +1,9 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.Application
 import androidx.compose.ui.graphics.ImageBitmap
+import java.lang.ref.WeakReference
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.ConsoleSoundEngine
@@ -53,9 +55,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _launchingApp = MutableStateFlow<InstalledApp?>(null)
     val launchingApp: StateFlow<InstalledApp?> = _launchingApp.asStateFlow()
     private var launchStartedAtMs: Long = 0L
-
-    private val _systemRecentPackages = MutableStateFlow<List<String>>(emptyList())
-    private val _hasUsageAccess = MutableStateFlow(repository.hasUsageAccessPermission())
 
     private data class BaseCatalogSnapshot(
         val hasCompletedSetup: Boolean,
@@ -123,10 +122,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<LauncherUiState> = combine(
         baseCatalogFlow,
         _focusedPackage,
-        repository.observeFocusedAccent(),
-        _systemRecentPackages,
-        _hasUsageAccess
-    ) { base, focusedPkg, focusedAccentPair, sysRecentPkgs, hasUsageAccess ->
+        repository.observeFocusedAccent()
+    ) { base, focusedPkg, focusedAccentPair ->
         val rawFocused = base.shelfApps.firstOrNull { it.packageName == focusedPkg }
             ?: base.shelfApps.firstOrNull()
 
@@ -140,33 +137,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             rawFocused
         }
 
-        val visibleByPackage = base.allApps
-            .filter { !it.isHidden }
-            .associateBy { it.packageName }
-
-        val mergedRecents = LinkedHashMap<String, InstalledApp>(6)
-        for (pkg in sysRecentPkgs) {
-            val match = visibleByPackage[pkg] ?: continue
-            mergedRecents[pkg] = match
-            if (mergedRecents.size >= 6) break
-        }
-        if (mergedRecents.size < 6) {
-            base.allApps
-                .asSequence()
-                .filter { !it.isHidden && it.lastLaunchedAt > 0L && it.packageName !in mergedRecents }
-                .sortedByDescending { it.lastLaunchedAt }
-                .take(6 - mergedRecents.size)
-                .forEach { app -> mergedRecents[app.packageName] = app }
-        }
-
         LauncherUiState.Ready(
             hasCompletedSetup = base.hasCompletedSetup,
             menus = base.menus,
             activeMenu = base.activeMenu,
             allApps = base.allApps,
             shelfApps = base.shelfApps,
-            recentApps = mergedRecents.values.toList(),
-            hasUsageAccess = hasUsageAccess,
             focusedApp = resolvedFocused,
             telemetry = base.telemetry,
             settings = base.settings
@@ -212,8 +188,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
         }
-
-        refreshSystemRecentApps()
     }
 
     fun playNavSound() = soundEngine.playNavTick()
@@ -347,7 +321,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _focusedPackage.value = null
     }
 
-    fun launchApp(app: InstalledApp) {
+    fun launchApp(app: InstalledApp, callerActivity: Activity? = null) {
         if (_launchingApp.value != null) return
         soundEngine.playLaunch()
         _focusedPackage.value = app.packageName
@@ -355,39 +329,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _librarySearchQuery.value = ""
         launchStartedAtMs = System.currentTimeMillis()
         _launchingApp.value = app
+        val activityRef = callerActivity?.let(::WeakReference)
 
         viewModelScope.launch {
-            delay(130L)
-            if (repository.launchApp(app)) {
+            delay(175L)
+            if (repository.launchApp(app, activityRef?.get())) {
                 prefsStore.recordLaunch(app.packageName)
             }
-            delay(200L)
+            delay(260L)
             _launchingApp.value = null
         }
-    }
-
-    fun refreshSystemRecentApps() {
-        viewModelScope.launch {
-            val granted = repository.hasUsageAccessPermission()
-            _hasUsageAccess.value = granted
-            _systemRecentPackages.value = if (granted) {
-                repository.getSystemRecentPackages(limit = 10)
-            } else {
-                emptyList()
-            }
-        }
-    }
-
-    fun openUsageAccessSettings() {
-        soundEngine.playConfirm()
-        repository.openUsageAccessSettings()
     }
 
     fun onHostResumed() {
-        if (_launchingApp.value != null && System.currentTimeMillis() - launchStartedAtMs > 160L) {
+        if (_launchingApp.value != null && System.currentTimeMillis() - launchStartedAtMs > 180L) {
             _launchingApp.value = null
         }
-        refreshSystemRecentApps()
     }
 
     fun openOverlay(overlay: LauncherOverlay) {

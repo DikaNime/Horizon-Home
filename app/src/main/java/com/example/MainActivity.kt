@@ -43,6 +43,10 @@ class MainActivity : ComponentActivity() {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.app_launch_enter, R.anim.app_launch_exit)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.app_launch_enter, R.anim.app_launch_exit)
+        }
         applySystemBarVisibility(isFullscreenMode)
         setContent {
             HorizonHomeTheme {

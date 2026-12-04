@@ -90,8 +90,6 @@ sealed interface LauncherUiState {
         val activeMenu: ConsoleMenu,
         val allApps: List<InstalledApp>,
         val shelfApps: List<InstalledApp>,
-        val recentApps: List<InstalledApp> = emptyList(),
-        val hasUsageAccess: Boolean = false,
         val focusedApp: InstalledApp?,
         val telemetry: SystemTelemetry,
         val settings: LauncherSettings

@@ -88,7 +88,6 @@ import com.example.model.OrientationMode
 import com.example.ui.components.ConsoleBackdrop
 import com.example.ui.components.ConsoleCardRail
 import com.example.ui.components.ConsoleHeroStage
-import com.example.ui.components.ConsoleRecentAppsStrip
 import com.example.ui.components.ConsoleTopBar
 import com.example.ui.components.HomeFocusZone
 import com.example.ui.components.ShelfActionTile
@@ -327,7 +326,7 @@ fun HorizonHomeScreen(
                                     null -> {
                                         val app = currentReady.focusedApp
                                         if (app != null) {
-                                            viewModel.launchApp(app)
+                                            viewModel.launchApp(app, context as? Activity)
                                         } else {
                                             viewModel.openOverlay(LauncherOverlay.AddToMenu)
                                         }
@@ -449,16 +448,11 @@ fun HorizonHomeScreen(
                         }
                     }
 
-                    // Direct zoom-from-layout + fade transition when launching any app (no loading splash)
+                    // Pure smooth fade-out / fade-in transition when launching or returning from apps
                     val isLaunching = launchingApp != null
-                    val launchScale by animateFloatAsState(
-                        targetValue = if (isLaunching) 1.12f else 1.0f,
-                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
-                        label = "launchLayoutScale"
-                    )
                     val launchAlpha by animateFloatAsState(
-                        targetValue = if (isLaunching) 0.08f else 1.0f,
-                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                        targetValue = if (isLaunching) 0.0f else 1.0f,
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
                         label = "launchLayoutAlpha"
                     )
 
@@ -476,8 +470,6 @@ fun HorizonHomeScreen(
                             .fillMaxSize()
                             .graphicsLayer {
                                 alpha = homeAlpha.value * launchAlpha
-                                scaleX = launchScale
-                                scaleY = launchScale
                             }
                             .scrollable(
                                 state = shelfListState,
@@ -596,7 +588,7 @@ fun HorizonHomeScreen(
                                                 viewModel.playNavSound()
                                             }
                                         },
-                                        onLaunchApp = viewModel::launchApp,
+                                        onLaunchApp = { viewModel.launchApp(it, context as? Activity) },
                                         onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
                                         onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
                                         onOpenLibrary = { viewModel.openOverlay(LauncherOverlay.Library) },
@@ -613,19 +605,8 @@ fun HorizonHomeScreen(
                                     .graphicsLayer {
                                         translationY = heroSlideY.value
                                     },
-                                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 10.dp)
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                ConsoleRecentAppsStrip(
-                                    recentApps = state.recentApps,
-                                    hasUsageAccess = state.hasUsageAccess,
-                                    isCompactHeight = isCompactHeight,
-                                    getCachedIcon = viewModel::getCachedIcon,
-                                    loadIcon = viewModel::loadIcon,
-                                    onLaunchApp = viewModel::launchApp,
-                                    onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
-                                    onRequestUsageAccess = viewModel::openUsageAccessSettings
-                                )
-
                                 ConsoleHeroStage(
                                     activeMenuTitle = state.activeMenu.title,
                                     focusedApp = state.focusedApp,
@@ -635,7 +616,7 @@ fun HorizonHomeScreen(
                                     heroFocusRequester = heroFocusRequester,
                                     getCachedIcon = viewModel::getCachedIcon,
                                     loadIcon = viewModel::loadIcon,
-                                    onLaunchApp = viewModel::launchApp,
+                                    onLaunchApp = { viewModel.launchApp(it, context as? Activity) },
                                     onOpenOptions = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
                                     onSetDefaultLauncher = viewModel::openDefaultLauncherChooser,
                                     onOpenAddToHome = { viewModel.openOverlay(LauncherOverlay.AddToMenu) },
@@ -753,7 +734,7 @@ fun HorizonHomeScreen(
                             loadIcon = viewModel::loadIcon,
                             onSelectFilter = viewModel::selectLibraryFilter,
                             onSearchQueryChange = viewModel::updateLibrarySearchQuery,
-                            onLaunchApp = viewModel::launchApp,
+                            onLaunchApp = { viewModel.launchApp(it, context as? Activity) },
                             onLongPressApp = { viewModel.openOverlay(LauncherOverlay.AppOptions(it)) },
                             onUnhideApp = { viewModel.setAppHidden(it, hidden = false) },
                             onClose = viewModel::closeOverlay
@@ -804,7 +785,7 @@ fun HorizonHomeScreen(
                                 activeMenuTitle = state.activeMenu.title,
                                 getCachedIcon = viewModel::getCachedIcon,
                                 loadIcon = viewModel::loadIcon,
-                                onLaunchApp = { viewModel.launchApp(liveApp) },
+                                onLaunchApp = { viewModel.launchApp(liveApp, context as? Activity) },
                                 onToggleInMenu = { viewModel.toggleAppInActiveMenu(liveApp) },
                                 onTogglePin = { viewModel.togglePin(liveApp) },
                                 onSetCategory = { cat -> viewModel.setAppCategory(liveApp, cat) },
@@ -818,16 +799,16 @@ fun HorizonHomeScreen(
             }
         }
 
-        // Subtle obsidian fade veil during layout zoom-out launch (replaces loading splash)
+        // Smooth obsidian fade-in / fade-out veil during app transition
         AnimatedVisibility(
             visible = launchingApp != null,
-            enter = fadeIn(animationSpec = tween(durationMillis = 150)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 180))
+            enter = fadeIn(animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ConsoleObsidian.copy(alpha = 0.72f))
+                    .background(ConsoleObsidian.copy(alpha = 0.92f))
             )
         }
     }

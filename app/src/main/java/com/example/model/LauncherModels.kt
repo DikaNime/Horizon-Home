@@ -62,13 +62,13 @@ data class SystemTelemetry(
 
 @Immutable
 data class LauncherSettings(
-    val backdropStyle: BackdropStyle = BackdropStyle.HORIZON_BLUE,
+    val backdropStyle: BackdropStyle = BackdropStyle.PURE_OBSIDIAN,
     val customWallpaperUri: String? = null,
     val particlesEnabled: Boolean = false,
-    val dynamicAccentGlow: Boolean = true,
+    val dynamicAccentGlow: Boolean = false,
     val showAppNamesOnShelf: Boolean = true,
     val ps5SoundEnabled: Boolean = true,
-    val soundVolume: Float = 0.72f,
+    val soundVolume: Float = 1.0f,
     val fullscreenMode: Boolean = false,
     val orientationMode: OrientationMode = OrientationMode.AUTO
 )

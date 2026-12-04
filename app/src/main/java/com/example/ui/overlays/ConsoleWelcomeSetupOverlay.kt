@@ -198,8 +198,8 @@ fun ConsoleWelcomeSetupOverlay(
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        ConsoleElectricBlue.copy(alpha = 0.58f),
-                                        ConsoleSurfaceElevated.copy(alpha = 0.92f)
+                                        Color.White.copy(alpha = 0.16f),
+                                        Color(0xBA111216)
                                     )
                                 )
                             )
@@ -259,7 +259,6 @@ fun ConsoleWelcomeSetupOverlay(
                                 } else {
                                     if (isCompactHeight) 42.dp else 48.dp
                                 }
-                                val accent = remember(app.accentColorArgb) { Color(app.accentColorArgb.toInt()) }
 
                                 Box(
                                     modifier = Modifier
@@ -285,9 +284,9 @@ fun ConsoleWelcomeSetupOverlay(
                                         .background(
                                             Brush.linearGradient(
                                                 colors = if (isLead) {
-                                                    listOf(accent.copy(alpha = 0.50f), ConsoleSurfaceElevated)
+                                                    listOf(Color.White.copy(alpha = 0.16f), Color(0xB8111216))
                                                 } else {
-                                                    listOf(Color.White.copy(alpha = 0.10f), ConsoleObsidian.copy(alpha = 0.80f))
+                                                    listOf(Color.White.copy(alpha = 0.08f), Color(0x96090A0D))
                                                 }
                                             )
                                         ),
@@ -352,8 +351,8 @@ fun ConsoleWelcomeSetupOverlay(
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        ConsoleElectricBlue.copy(alpha = 0.62f),
-                                        ConsoleSurfaceElevated.copy(alpha = 0.94f)
+                                        Color.White.copy(alpha = 0.16f),
+                                        Color(0xBA111216)
                                     )
                                 )
                             )

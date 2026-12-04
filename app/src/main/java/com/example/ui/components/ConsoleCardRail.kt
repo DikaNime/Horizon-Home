@@ -3,8 +3,14 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,16 +82,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.InstalledApp
-import com.example.ui.theme.ConsoleElectricBlue
-import com.example.ui.theme.ConsoleIceCyan
-import com.example.ui.theme.ConsoleObsidian
-import com.example.ui.theme.ConsoleSurfaceElevated
 import com.example.ui.theme.ConsoleTextPrimary
 import com.example.ui.theme.ConsoleTextSecondary
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
 
-private val Ps5EaseOut = CubicBezierEasing(0.20f, 0.90f, 0.25f, 1.0f)
+private val Ps5EaseOut = CubicBezierEasing(0.16f, 0.88f, 0.24f, 1.0f)
 
 @Composable
 fun ConsoleCardRail(
@@ -111,7 +113,8 @@ fun ConsoleCardRail(
     ),
     externalScrollInteractionSource: InteractionSource? = null
 ) {
-    var sawUserDrag by remember { mutableStateOf(false) }
+    var activeDragCount by remember { mutableIntStateOf(0) }
+    var pendingUserSnap by remember { mutableStateOf(false) }
     var touchLockedTargetIndex by remember { mutableIntStateOf(-1) }
 
     val latestApps by rememberUpdatedState(apps)
@@ -142,67 +145,89 @@ fun ConsoleCardRail(
 
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start) {
-                sawUserDrag = true
+            when (interaction) {
+                is DragInteraction.Start -> {
+                    activeDragCount++
+                    pendingUserSnap = true
+                }
+                is DragInteraction.Stop, is DragInteraction.Cancel -> {
+                    activeDragCount = (activeDragCount - 1).coerceAtLeast(0)
+                }
             }
         }
     }
 
     LaunchedEffect(externalScrollInteractionSource) {
         externalScrollInteractionSource?.interactions?.collect { interaction ->
-            if (interaction is DragInteraction.Start) {
-                sawUserDrag = true
+            when (interaction) {
+                is DragInteraction.Start -> {
+                    activeDragCount++
+                    pendingUserSnap = true
+                }
+                is DragInteraction.Stop, is DragInteraction.Cancel -> {
+                    activeDragCount = (activeDragCount - 1).coerceAtLeast(0)
+                }
             }
         }
     }
 
-    // Single-owner post-drag settle listener: snaps & locks cleanly with zero drift or bounce
+    // Reliable post-drag & idle lock watcher: guarantees nearest tile always locks cleanly at the left anchor
     LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }
+        snapshotFlow { listState.isScrollInProgress || activeDragCount > 0 }
             .distinctUntilChanged()
-            .collect { scrolling ->
-                if (!scrolling && sawUserDrag) {
-                    sawUserDrag = false
-                    val visible = listState.layoutInfo.visibleItemsInfo
-                    val anchorItem = visible.minByOrNull { abs(it.offset) }
-                    if (anchorItem != null) {
-                        val totalCount = latestApps.size + 2
-                        val snappedIdx = anchorItem.index.coerceIn(0, (totalCount - 1).coerceAtLeast(0))
-                        if (snappedIdx != latestTargetScrollIndex) {
-                            touchLockedTargetIndex = snappedIdx
+            .collect { busy ->
+                if (!busy) {
+                    if (pendingUserSnap) {
+                        pendingUserSnap = false
+                        val visible = listState.layoutInfo.visibleItemsInfo
+                        val anchorItem = visible.minByOrNull { abs(it.offset) }
+                        if (anchorItem != null) {
+                            val totalCount = latestApps.size + 2
+                            val snappedIdx = anchorItem.index.coerceIn(0, (totalCount - 1).coerceAtLeast(0))
+                            if (snappedIdx != latestTargetScrollIndex) {
+                                touchLockedTargetIndex = snappedIdx
+                            }
+                            lockSelectionAtIndex(snappedIdx)
+                            smoothGlideToIndex(
+                                listState = listState,
+                                targetIndex = snappedIdx,
+                                durationNanos = 285_000_000L
+                            )
                         }
-                        lockSelectionAtIndex(snappedIdx)
-                        smoothGlideToIndex(
-                            listState = listState,
-                            targetIndex = snappedIdx,
-                            durationNanos = 205_000_000L
-                        )
+                    } else if (latestTargetScrollIndex >= 0) {
+                        // Self-heal guard: if tile resize shifted offsets, settle back to pixel 0
+                        val item = listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.index == latestTargetScrollIndex }
+                        if (item == null || abs(item.offset) > 3) {
+                            smoothGlideToIndex(
+                                listState = listState,
+                                targetIndex = latestTargetScrollIndex,
+                                durationNanos = 270_000_000L
+                            )
+                        }
                     }
                 }
             }
     }
 
-    // Frame-locked PS5 horizontal glide for taps, D-Pad, and Stick — zero overshoot when tiles resize
+    // Slower, silky frame-locked PS5 horizontal glide for taps, D-Pad, and Stick
     LaunchedEffect(targetScrollIndex) {
         if (targetScrollIndex < 0) return@LaunchedEffect
+        pendingUserSnap = false
         if (touchLockedTargetIndex == targetScrollIndex) {
             touchLockedTargetIndex = -1
             return@LaunchedEffect
         }
         touchLockedTargetIndex = -1
-        if (!sawUserDrag) {
-            smoothGlideToIndex(
-                listState = listState,
-                targetIndex = targetScrollIndex,
-                durationNanos = 240_000_000L
-            )
-        }
+        smoothGlideToIndex(
+            listState = listState,
+            targetIndex = targetScrollIndex,
+            durationNanos = 320_000_000L
+        )
     }
 
     val focusedTileSize = if (isCompactHeight) 74.dp else 88.dp
     val unfocusedTileSize = if (isCompactHeight) 48.dp else 56.dp
-    // Offset slightly further right + respect display cutout so notches never obscure the locked tile
-    val startLockPadding = 32.dp
 
     val selectedLabel = when (focusedActionTile) {
         ShelfActionTile.ADD_APP -> stringResource(R.string.add_app_to_home)
@@ -210,14 +235,18 @@ fun ConsoleCardRail(
         null -> focusedApp?.label
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .displayCutoutPadding()
             .focusProperties { canFocus = false }
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val endLockPadding = (maxWidth - focusedTileSize - startLockPadding).coerceAtLeast(24.dp)
+        val isPortraitLayout = maxWidth < 560.dp
+        // Shifted noticeably further right in Portrait for cleaner balance & notch clearance
+        val startLockPadding = if (isPortraitLayout) 52.dp else 34.dp
+        val endLockPadding = (maxWidth - focusedTileSize - startLockPadding).coerceAtLeast(24.dp)
+
+        Column(modifier = Modifier.fillMaxWidth()) {
             LazyRow(
                 state = listState,
                 flingBehavior = snapFlingBehavior,
@@ -290,26 +319,26 @@ fun ConsoleCardRail(
                     )
                 }
             }
-        }
 
-        if (showAppNames && !selectedLabel.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(2.dp))
-            AnimatedContent(
-                targetState = selectedLabel,
-                transitionSpec = {
-                    (fadeIn(tween(180)) + slideInHorizontally(tween(180, easing = Ps5EaseOut)) { 14 }) togetherWith
-                        fadeOut(tween(100))
-                },
-                label = "shelfSelectedLabel"
-            ) { label ->
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                    color = ConsoleTextPrimary.copy(alpha = 0.94f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = startLockPadding)
-                )
+            if (showAppNames && !selectedLabel.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                AnimatedContent(
+                    targetState = selectedLabel,
+                    transitionSpec = {
+                        (fadeIn(tween(240)) + slideInHorizontally(tween(240, easing = Ps5EaseOut)) { 14 }) togetherWith
+                            fadeOut(tween(130))
+                    },
+                    label = "shelfSelectedLabel"
+                ) { label ->
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = ConsoleTextPrimary.copy(alpha = 0.94f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = startLockPadding)
+                    )
+                }
             }
         }
     }
@@ -328,48 +357,80 @@ private fun ConsoleAppTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    // Finishes slightly before the 240ms glide so the final lock settles with zero layout shift
+    // Slightly slower, silky resize finishing before the 320ms rail glide
     val animatedSize by animateDpAsState(
         targetValue = if (isFocused) focusedTileSize else unfocusedTileSize,
-        animationSpec = tween(durationMillis = 185, easing = Ps5EaseOut),
+        animationSpec = tween(durationMillis = 250, easing = Ps5EaseOut),
         label = "ps5TileSize"
     )
-    val ringAlpha by animateFloatAsState(
+    val baseRingAlpha by animateFloatAsState(
         targetValue = when {
             isFocused && isShelfActive -> 1f
-            isFocused -> 0.55f
+            isFocused -> 0.58f
             else -> 0f
         },
-        animationSpec = tween(durationMillis = 190, easing = Ps5EaseOut),
+        animationSpec = tween(durationMillis = 260, easing = Ps5EaseOut),
         label = "ps5RingAlpha"
     )
 
-    // Authentic PS5 specular sheen sweep ("animasi kilau") triggered cleanly whenever a tile locks in focus
+    // Entry sheen sweep when locking focus
     val sheenProgress = remember { Animatable(-0.6f) }
     LaunchedEffect(isFocused) {
         if (isFocused) {
             sheenProgress.snapTo(-0.55f)
             sheenProgress.animateTo(
                 targetValue = 1.65f,
-                animationSpec = tween(durationMillis = 620, easing = Ps5EaseOut)
+                animationSpec = tween(durationMillis = 760, easing = Ps5EaseOut)
             )
         } else {
             sheenProgress.snapTo(-0.6f)
         }
     }
 
-    val accentColor = remember(app.accentColorArgb) { Color(app.accentColorArgb.toInt()) }
-    val cardBackgroundBrush = remember(isFocused, accentColor) {
+    // PS5 idle breathing halo & periodic subtle diagonal light sweep on focused tile
+    val idleHaloPulse: Float
+    val idleSheenPos: Float
+    if (isFocused) {
+        val idleTransition = rememberInfiniteTransition(label = "ps5TileIdle")
+        val halo by idleTransition.animateFloat(
+            initialValue = 0.68f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "tileIdleHalo"
+        )
+        val sweep by idleTransition.animateFloat(
+            initialValue = -0.8f,
+            targetValue = 2.4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "tileIdleSweep"
+        )
+        idleHaloPulse = halo
+        idleSheenPos = sweep
+    } else {
+        idleHaloPulse = 1f
+        idleSheenPos = -1f
+    }
+
+    val effectiveRingAlpha = (baseRingAlpha * idleHaloPulse).coerceIn(0f, 1f)
+
+    // Pure translucent monochrome frosted black & white glass
+    val cardBackgroundBrush = remember(isFocused) {
         Brush.linearGradient(
             colors = if (isFocused) {
                 listOf(
-                    accentColor.copy(alpha = 0.48f),
-                    ConsoleSurfaceElevated.copy(alpha = 0.94f)
+                    Color.White.copy(alpha = 0.16f),
+                    Color(0xB8111216)
                 )
             } else {
                 listOf(
-                    Color.White.copy(alpha = 0.08f),
-                    ConsoleObsidian.copy(alpha = 0.72f)
+                    Color.White.copy(alpha = 0.07f),
+                    Color(0x96090A0D)
                 )
             }
         )
@@ -385,9 +446,9 @@ private fun ConsoleAppTile(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(outerRadius))
             .then(
-                if (ringAlpha > 0.01f) {
+                if (effectiveRingAlpha > 0.01f) {
                     Modifier
-                        .border(2.dp, Color.White.copy(alpha = ringAlpha), RoundedCornerShape(outerRadius))
+                        .border(2.dp, Color.White.copy(alpha = effectiveRingAlpha), RoundedCornerShape(outerRadius))
                         .padding(ringGap)
                 } else {
                     Modifier
@@ -406,20 +467,36 @@ private fun ConsoleAppTile(
                 drawContent()
                 val p = sheenProgress.value
                 if (isFocused && p in -0.5f..1.6f) {
-                    val beamWidth = size.width * 0.55f
+                    val beamWidth = size.width * 0.58f
                     val startX = p * size.width - beamWidth
-                    val sheenBrush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = 0.14f),
-                            Color.White.copy(alpha = 0.42f),
-                            ConsoleIceCyan.copy(alpha = 0.18f),
-                            Color.Transparent
-                        ),
-                        start = Offset(startX, 0f),
-                        end = Offset(startX + beamWidth, size.height)
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.14f),
+                                Color.White.copy(alpha = 0.36f),
+                                Color.White.copy(alpha = 0.12f),
+                                Color.Transparent
+                            ),
+                            start = Offset(startX, 0f),
+                            end = Offset(startX + beamWidth, size.height)
+                        )
                     )
-                    drawRect(brush = sheenBrush)
+                }
+                if (isFocused && idleSheenPos in -0.45f..1.55f) {
+                    val beamWidth = size.width * 0.45f
+                    val startX = idleSheenPos * size.width - beamWidth
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.15f),
+                                Color.Transparent
+                            ),
+                            start = Offset(startX, 0f),
+                            end = Offset(startX + beamWidth, size.height)
+                        )
+                    )
                 }
             }
             .focusProperties { canFocus = false }
@@ -445,7 +522,8 @@ private fun ConsoleAppTile(
                     .padding(4.dp)
                     .size(if (isFocused) 16.dp else 13.dp)
                     .clip(CircleShape)
-                    .background(ConsoleElectricBlue.copy(alpha = 0.92f)),
+                    .background(Color.White.copy(alpha = 0.24f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.45f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -474,16 +552,16 @@ private fun ConsoleActionEndTile(
 ) {
     val animatedSize by animateDpAsState(
         targetValue = if (isFocused) focusedTileSize else unfocusedTileSize,
-        animationSpec = tween(durationMillis = 185, easing = Ps5EaseOut),
+        animationSpec = tween(durationMillis = 250, easing = Ps5EaseOut),
         label = "ps5ActionTileSize"
     )
-    val ringAlpha by animateFloatAsState(
+    val baseRingAlpha by animateFloatAsState(
         targetValue = when {
             isFocused && isShelfActive -> 1f
-            isFocused -> 0.55f
+            isFocused -> 0.58f
             else -> 0f
         },
-        animationSpec = tween(durationMillis = 190, easing = Ps5EaseOut),
+        animationSpec = tween(durationMillis = 260, easing = Ps5EaseOut),
         label = "ps5ActionRingAlpha"
     )
 
@@ -493,13 +571,43 @@ private fun ConsoleActionEndTile(
             sheenProgress.snapTo(-0.55f)
             sheenProgress.animateTo(
                 targetValue = 1.65f,
-                animationSpec = tween(durationMillis = 620, easing = Ps5EaseOut)
+                animationSpec = tween(durationMillis = 760, easing = Ps5EaseOut)
             )
         } else {
             sheenProgress.snapTo(-0.6f)
         }
     }
 
+    val idleHaloPulse: Float
+    val idleSheenPos: Float
+    if (isFocused) {
+        val idleTransition = rememberInfiniteTransition(label = "ps5ActionIdle")
+        val halo by idleTransition.animateFloat(
+            initialValue = 0.68f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "actionIdleHalo"
+        )
+        val sweep by idleTransition.animateFloat(
+            initialValue = -0.8f,
+            targetValue = 2.4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "actionIdleSweep"
+        )
+        idleHaloPulse = halo
+        idleSheenPos = sweep
+    } else {
+        idleHaloPulse = 1f
+        idleSheenPos = -1f
+    }
+
+    val effectiveRingAlpha = (baseRingAlpha * idleHaloPulse).coerceIn(0f, 1f)
     val outerRadius = if (isFocused) 18.dp else 13.dp
     val innerRadius = if (isFocused) 15.dp else 13.dp
 
@@ -509,9 +617,9 @@ private fun ConsoleActionEndTile(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(outerRadius))
             .then(
-                if (ringAlpha > 0.01f) {
+                if (effectiveRingAlpha > 0.01f) {
                     Modifier
-                        .border(2.dp, Color.White.copy(alpha = ringAlpha), RoundedCornerShape(outerRadius))
+                        .border(2.dp, Color.White.copy(alpha = effectiveRingAlpha), RoundedCornerShape(outerRadius))
                         .padding(3.dp)
                 } else {
                     Modifier
@@ -520,16 +628,16 @@ private fun ConsoleActionEndTile(
             .clip(RoundedCornerShape(innerRadius))
             .background(
                 when {
-                    isFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
-                    highlighted -> ConsoleElectricBlue.copy(alpha = 0.24f)
-                    else -> ConsoleObsidian.copy(alpha = 0.68f)
+                    isFocused -> Color.White.copy(alpha = 0.16f)
+                    highlighted -> Color.White.copy(alpha = 0.13f)
+                    else -> Color(0x96090A0D)
                 }
             )
             .then(
                 if (!isFocused) {
                     Modifier.border(
                         width = if (highlighted) 1.5.dp else 1.dp,
-                        color = if (highlighted) ConsoleIceCyan else Color.White.copy(alpha = 0.14f),
+                        color = if (highlighted) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.15f),
                         shape = RoundedCornerShape(innerRadius)
                     )
                 } else {
@@ -540,19 +648,34 @@ private fun ConsoleActionEndTile(
                 drawContent()
                 val p = sheenProgress.value
                 if (isFocused && p in -0.5f..1.6f) {
-                    val beamWidth = size.width * 0.55f
+                    val beamWidth = size.width * 0.58f
                     val startX = p * size.width - beamWidth
-                    val sheenBrush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = 0.34f),
-                            ConsoleIceCyan.copy(alpha = 0.18f),
-                            Color.Transparent
-                        ),
-                        start = Offset(startX, 0f),
-                        end = Offset(startX + beamWidth, size.height)
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.34f),
+                                Color.Transparent
+                            ),
+                            start = Offset(startX, 0f),
+                            end = Offset(startX + beamWidth, size.height)
+                        )
                     )
-                    drawRect(brush = sheenBrush)
+                }
+                if (isFocused && idleSheenPos in -0.45f..1.55f) {
+                    val beamWidth = size.width * 0.45f
+                    val startX = idleSheenPos * size.width - beamWidth
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.15f),
+                                Color.Transparent
+                            ),
+                            start = Offset(startX, 0f),
+                            end = Offset(startX + beamWidth, size.height)
+                        )
+                    )
                 }
             }
             .focusProperties { canFocus = false }
@@ -562,7 +685,7 @@ private fun ConsoleActionEndTile(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (isFocused || highlighted) ConsoleIceCyan else ConsoleTextPrimary.copy(alpha = 0.88f),
+            tint = if (isFocused || highlighted) Color.White else ConsoleTextPrimary.copy(alpha = 0.88f),
             modifier = Modifier.size(animatedSize * 0.44f)
         )
     }

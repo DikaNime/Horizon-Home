@@ -172,8 +172,8 @@ fun ConsoleSettingsOverlay(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        ConsoleDeepNavy.copy(alpha = 0.96f),
-                        ConsoleObsidian.copy(alpha = 0.98f)
+                        Color(0xD90B0C10),
+                        Color(0xEB050507)
                     )
                 )
             )
@@ -205,15 +205,8 @@ fun ConsoleSettingsOverlay(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        ConsoleElectricBlue.copy(alpha = 0.45f),
-                                        ConsoleSurfaceElevated
-                                    )
-                                )
-                            )
-                            .border(1.dp, ConsoleIceCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -277,22 +270,22 @@ fun ConsoleSettingsOverlay(
                         val categories = listOf(
                             Triple(
                                 SettingsCategory.AUDIO,
-                                Triple(R.string.settings_cat_audio, Icons.AutoMirrored.Rounded.VolumeUp, ConsoleIceCyan),
+                                Triple(R.string.settings_cat_audio, Icons.AutoMirrored.Rounded.VolumeUp, Color.White),
                                 if (settings.ps5SoundEnabled) "Aktif • ${(settings.soundVolume * 100f).roundToInt()}%" else "Mati"
                             ),
                             Triple(
                                 SettingsCategory.DISPLAY,
-                                Triple(R.string.settings_cat_display, Icons.Rounded.ScreenRotation, ConsoleElectricBlue),
+                                Triple(R.string.settings_cat_display, Icons.Rounded.ScreenRotation, ConsoleTextPrimary),
                                 "${settings.orientationMode.shortLabel()}${if (settings.fullscreenMode) " • Penuh" else ""}"
                             ),
                             Triple(
                                 SettingsCategory.BACKDROP,
-                                Triple(R.string.settings_cat_backdrop, Icons.Rounded.Wallpaper, Color(0xFF9E7BFF)),
+                                Triple(R.string.settings_cat_backdrop, Icons.Rounded.Wallpaper, ConsoleTextSecondary),
                                 settings.backdropStyle.shortLabel()
                             ),
                             Triple(
                                 SettingsCategory.SYSTEM,
-                                Triple(R.string.settings_cat_system, Icons.Rounded.Home, ConsoleSoftGold),
+                                Triple(R.string.settings_cat_system, Icons.Rounded.Home, ConsoleTextPrimary),
                                 "Launcher & Donasi"
                             )
                         )
@@ -543,17 +536,16 @@ private fun DisplaySettingsSection(
                         .clip(RoundedCornerShape(14.dp))
                         .background(
                             when {
-                                isFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
-                                selected -> ConsoleElectricBlue.copy(alpha = 0.28f)
+                                isFocused -> Color.White.copy(alpha = 0.22f)
+                                selected -> Color.White.copy(alpha = 0.16f)
                                 else -> Color.White.copy(alpha = 0.05f)
                             }
                         )
                         .border(
                             width = if (isFocused || selected) 1.5.dp else 1.dp,
                             color = when {
-                                isFocused -> Color.White
-                                selected -> ConsoleIceCyan
-                                else -> Color.White.copy(alpha = 0.12f)
+                                isFocused || selected -> Color.White
+                                else -> Color.White.copy(alpha = 0.14f)
                             },
                             shape = RoundedCornerShape(14.dp)
                         )
@@ -624,19 +616,19 @@ private fun BackdropSettingsSection(
     SettingsGroupCard(title = "Tema Latar & Gambar Pribadi") {
         val themes = listOf(
             Triple(
+                BackdropStyle.PURE_OBSIDIAN,
+                "Obsidian Transparan (Hitam Putih)",
+                listOf(Color(0xFF282A30), ConsoleObsidian)
+            ),
+            Triple(
                 BackdropStyle.HORIZON_BLUE,
-                "Horizon Blue (Gelombang Bersih)",
-                listOf(ConsoleElectricBlue, ConsoleDeepNavy)
+                "Gelombang Monokrom (Abu & Hitam)",
+                listOf(Color(0xFFD6D8DE), Color(0xFF1A1C20))
             ),
             Triple(
                 BackdropStyle.MEDIA_AURORA,
-                "Media Aurora (Cyan & Violet)",
-                listOf(ConsoleIceCyan, Color(0xFF5D3FD3))
-            ),
-            Triple(
-                BackdropStyle.PURE_OBSIDIAN,
-                "Obsidian Minimalis",
-                listOf(Color(0xFF232B3A), ConsoleObsidian)
+                "Aurora Hitam Putih (Kontras)",
+                listOf(Color.White, Color(0xFF2B2D33))
             )
         )
         themes.forEach { (style, title, swatchColors) ->
@@ -649,16 +641,15 @@ private fun BackdropSettingsSection(
                     .clip(RoundedCornerShape(14.dp))
                     .background(
                         when {
-                            isFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
-                            selected -> ConsoleElectricBlue.copy(alpha = 0.25f)
+                            isFocused -> Color.White.copy(alpha = 0.20f)
+                            selected -> Color.White.copy(alpha = 0.14f)
                             else -> Color.White.copy(alpha = 0.05f)
                         }
                     )
                     .border(
                         width = if (isFocused || selected) 1.5.dp else 1.dp,
                         color = when {
-                            isFocused -> Color.White
-                            selected -> ConsoleIceCyan
+                            isFocused || selected -> Color.White
                             else -> Color.White.copy(alpha = 0.12f)
                         },
                         shape = RoundedCornerShape(14.dp)
@@ -690,7 +681,7 @@ private fun BackdropSettingsSection(
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
-                        tint = ConsoleIceCyan,
+                        tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -707,16 +698,15 @@ private fun BackdropSettingsSection(
                 .clip(RoundedCornerShape(14.dp))
                 .background(
                     when {
-                        pickFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
-                        hasCustomPhoto -> ConsoleElectricBlue.copy(alpha = 0.25f)
+                        pickFocused -> Color.White.copy(alpha = 0.20f)
+                        hasCustomPhoto -> Color.White.copy(alpha = 0.14f)
                         else -> Color.White.copy(alpha = 0.05f)
                     }
                 )
                 .border(
                     width = if (pickFocused || hasCustomPhoto) 1.5.dp else 1.dp,
                     color = when {
-                        pickFocused -> Color.White
-                        hasCustomPhoto -> ConsoleIceCyan
+                        pickFocused || hasCustomPhoto -> Color.White
                         else -> Color.White.copy(alpha = 0.12f)
                     },
                     shape = RoundedCornerShape(14.dp)
@@ -809,14 +799,14 @@ private fun SystemSettingsSection(
                 .fillMaxWidth()
                 .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(14.dp))
-                .background(ConsoleElectricBlue.copy(alpha = 0.22f))
-                .border(1.dp, ConsoleIceCyan.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
                 .clickable(onClick = onSetDefaultLauncher)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SettingIconBadge(icon = Icons.Rounded.Home, tint = ConsoleIceCyan)
+            SettingIconBadge(icon = Icons.Rounded.Home, tint = Color.White)
             Text(
                 text = stringResource(R.string.action_set_default_launcher),
                 style = MaterialTheme.typography.titleMedium,
@@ -826,7 +816,7 @@ private fun SystemSettingsSection(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = ConsoleIceCyan,
+                tint = Color.White,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -838,17 +828,12 @@ private fun SystemSettingsSection(
                 .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(14.dp))
                 .background(
-                    Brush.horizontalGradient(
-                        colors = if (donationFocused) {
-                            listOf(Color(0xFFFF6B8B).copy(alpha = 0.30f), ConsoleElectricBlue.copy(alpha = 0.36f))
-                        } else {
-                            listOf(Color(0xFFFF6B8B).copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f))
-                        }
-                    )
+                    if (donationFocused) Color.White.copy(alpha = 0.20f)
+                    else Color.White.copy(alpha = 0.08f)
                 )
                 .border(
                     width = if (donationFocused) 2.dp else 1.dp,
-                    color = if (donationFocused) Color.White else Color(0xFFFF6B8B).copy(alpha = 0.42f),
+                    color = if (donationFocused) Color.White else Color.White.copy(alpha = 0.22f),
                     shape = RoundedCornerShape(14.dp)
                 )
                 .clickable(
@@ -861,7 +846,7 @@ private fun SystemSettingsSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SettingIconBadge(icon = Icons.Rounded.Favorite, tint = Color(0xFFFF6B8B))
+            SettingIconBadge(icon = Icons.Rounded.Favorite, tint = Color.White)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.donation_button_title),
@@ -899,7 +884,7 @@ private fun SettingsSidebarTile(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(16.dp))
             .background(
-                if (selected) ConsoleElectricBlue.copy(alpha = 0.30f)
+                if (selected) Color.White.copy(alpha = 0.16f)
                 else Color.White.copy(alpha = 0.04f)
             )
             .border(
@@ -943,8 +928,8 @@ private fun SettingsGroupCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(ConsoleSurfaceElevated.copy(alpha = 0.64f))
-            .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(22.dp))
+            .background(Color(0x9E0D0E12))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -967,8 +952,8 @@ private fun SettingIconBadge(
         modifier = Modifier
             .size(36.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(tint.copy(alpha = 0.16f))
-            .border(1.dp, tint.copy(alpha = 0.28f), RoundedCornerShape(10.dp)),
+            .background(tint.copy(alpha = 0.14f))
+            .border(1.dp, tint.copy(alpha = 0.24f), RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -996,7 +981,7 @@ private fun SettingSwitchRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(
-                if (isFocused) ConsoleElectricBlue.copy(alpha = 0.24f)
+                if (isFocused) Color.White.copy(alpha = 0.16f)
                 else Color.White.copy(alpha = 0.05f)
             )
             .border(
@@ -1117,8 +1102,8 @@ private fun OrientationMode.shortLabel(): String = when (this) {
 }
 
 private fun BackdropStyle.shortLabel(): String = when (this) {
-    BackdropStyle.HORIZON_BLUE -> "Horizon Blue"
-    BackdropStyle.MEDIA_AURORA -> "Media Aurora"
+    BackdropStyle.HORIZON_BLUE -> "Gelombang"
+    BackdropStyle.MEDIA_AURORA -> "Aurora B&W"
     BackdropStyle.PURE_OBSIDIAN -> "Obsidian"
     BackdropStyle.CUSTOM_PHOTO -> "Foto Galeri"
 }

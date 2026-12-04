@@ -103,7 +103,7 @@ class LauncherPreferencesStore(private val context: Context) {
 
         val styleName = prefs[Keys.BACKDROP_STYLE]
         val style = BackdropStyle.entries.firstOrNull { it.name == styleName }
-            ?: BackdropStyle.HORIZON_BLUE
+            ?: BackdropStyle.PURE_OBSIDIAN
 
         val orientationName = prefs[Keys.ORIENTATION_MODE]
         val orientation = OrientationMode.entries.firstOrNull { it.name == orientationName }
@@ -122,10 +122,10 @@ class LauncherPreferencesStore(private val context: Context) {
                 backdropStyle = style,
                 customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
                 particlesEnabled = prefs[Keys.PARTICLES_ENABLED] ?: false,
-                dynamicAccentGlow = prefs[Keys.DYNAMIC_ACCENT_GLOW] ?: true,
+                dynamicAccentGlow = prefs[Keys.DYNAMIC_ACCENT_GLOW] ?: false,
                 showAppNamesOnShelf = prefs[Keys.SHOW_APP_NAMES] ?: true,
                 ps5SoundEnabled = prefs[Keys.PS5_SOUND_ENABLED] ?: true,
-                soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 0.72f).coerceIn(0f, 1f),
+                soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 1.0f).coerceIn(0f, 1f),
                 fullscreenMode = prefs[Keys.FULLSCREEN_MODE] ?: false,
                 orientationMode = orientation
             )
@@ -250,7 +250,7 @@ class LauncherPreferencesStore(private val context: Context) {
             if (uri.isNullOrBlank()) {
                 prefs.remove(Keys.CUSTOM_WALLPAPER_URI)
                 if (prefs[Keys.BACKDROP_STYLE] == BackdropStyle.CUSTOM_PHOTO.name) {
-                    prefs[Keys.BACKDROP_STYLE] = BackdropStyle.HORIZON_BLUE.name
+                    prefs[Keys.BACKDROP_STYLE] = BackdropStyle.PURE_OBSIDIAN.name
                 }
             } else {
                 prefs[Keys.CUSTOM_WALLPAPER_URI] = uri

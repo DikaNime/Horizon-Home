@@ -329,17 +329,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _launchingApp.value = app
 
         viewModelScope.launch {
-            delay(300L)
+            delay(130L)
             if (repository.launchApp(app)) {
                 prefsStore.recordLaunch(app.packageName)
             }
-            delay(180L)
+            delay(200L)
             _launchingApp.value = null
         }
     }
 
     fun onHostResumed() {
-        if (_launchingApp.value != null && System.currentTimeMillis() - launchStartedAtMs > 320L) {
+        if (_launchingApp.value != null && System.currentTimeMillis() - launchStartedAtMs > 160L) {
             _launchingApp.value = null
         }
     }

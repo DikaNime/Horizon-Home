@@ -107,7 +107,7 @@ fun ConsoleHeroStage(
             AnimatedContent(
                 targetState = focusedApp,
                 transitionSpec = {
-                    fadeIn(tween(durationMillis = 130)) togetherWith fadeOut(tween(durationMillis = 80))
+                    fadeIn(tween(durationMillis = 220)) togetherWith fadeOut(tween(durationMillis = 140))
                 },
                 label = "heroContentTransition"
             ) { app ->
@@ -182,7 +182,6 @@ private fun HeroPrimaryPanel(
     onSetDefaultLauncher: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = remember(app.accentColorArgb) { Color(app.accentColorArgb.toInt()) }
     val badgeSize = if (isCompactHeight) 54.dp else 64.dp
     val categoryName = when (app.category) {
         AppCategory.GAME -> stringResource(R.string.category_game)
@@ -205,13 +204,14 @@ private fun HeroPrimaryPanel(
                         .size(badgeSize)
                         .clip(RoundedCornerShape(16.dp))
                         .background(
-                            Brush.radialGradient(
+                            Brush.linearGradient(
                                 colors = listOf(
-                                    accent.copy(alpha = 0.48f),
-                                    ConsoleSurfaceElevated.copy(alpha = 0.92f)
+                                    Color.White.copy(alpha = 0.16f),
+                                    Color(0xBA111216)
                                 )
                             )
-                        ),
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     AppIconImage(
@@ -234,7 +234,7 @@ private fun HeroPrimaryPanel(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(ConsoleElectricBlue.copy(alpha = 0.28f))
+                                .background(Color.White.copy(alpha = 0.14f))
                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -353,7 +353,6 @@ private fun HeroShowcaseTile(
     loadIcon: suspend (String) -> ImageBitmap?,
     onLaunchApp: () -> Unit
 ) {
-    val accent = remember(app.accentColorArgb) { Color(app.accentColorArgb.toInt()) }
     val cardWidth = if (isCompactHeight) 186.dp else 216.dp
     val artworkHeight = if (isCompactHeight) 82.dp else 102.dp
     val iconSize = if (isCompactHeight) 54.dp else 64.dp
@@ -362,7 +361,8 @@ private fun HeroShowcaseTile(
         modifier = Modifier
             .widthIn(max = cardWidth)
             .clip(RoundedCornerShape(12.dp))
-            .background(ConsoleObsidian.copy(alpha = 0.80f))
+            .background(Color(0xAD0D0E11))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
             .clickable(onClick = onLaunchApp)
     ) {
         Box(
@@ -372,8 +372,8 @@ private fun HeroShowcaseTile(
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.56f),
-                            ConsoleSurfaceElevated.copy(alpha = 0.94f)
+                            Color.White.copy(alpha = 0.14f),
+                            Color(0xBA111216)
                         )
                     )
                 ),
@@ -394,7 +394,7 @@ private fun HeroShowcaseTile(
                     .align(Alignment.BottomStart)
                     .padding(8.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(ConsoleObsidian.copy(alpha = 0.68f))
+                    .background(ConsoleObsidian.copy(alpha = 0.66f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
@@ -402,7 +402,7 @@ private fun HeroShowcaseTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ConsoleObsidian.copy(alpha = 0.90f))
+                .background(Color(0xC8090A0D))
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -479,12 +479,12 @@ private fun DefaultLauncherBanner(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
             .background(
-                if (isFocused) ConsoleElectricBlue.copy(alpha = 0.36f)
-                else ConsoleElectricBlue.copy(alpha = 0.22f)
+                if (isFocused) Color.White.copy(alpha = 0.22f)
+                else Color.White.copy(alpha = 0.10f)
             )
             .border(
                 width = if (isFocused) 2.dp else 1.dp,
-                color = if (isFocused) Color.White else ConsoleIceCyan.copy(alpha = 0.40f),
+                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.24f),
                 shape = RoundedCornerShape(12.dp)
             )
             .clickable(

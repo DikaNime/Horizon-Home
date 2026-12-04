@@ -263,13 +263,13 @@ class AppCatalogRepository(
                 val accent = extractDominantAccent(bitmap)
                 bitmap.recycle()
                 accent
-            }.getOrDefault(0xFF2E7BFFL)
+            }.getOrDefault(0xFF9EA4B0L)
             accentCache[packageName] = computed
             focusedAccentFlow.value = packageName to computed
         }
     }
 
-    fun getCachedAccent(packageName: String): Long = accentCache[packageName] ?: 0xFF2E7BFFL
+    fun getCachedAccent(packageName: String): Long = accentCache[packageName] ?: 0xFF9EA4B0L
 
     fun launchApp(app: InstalledApp): Boolean {
         val componentIntent = Intent(Intent.ACTION_MAIN).apply {
@@ -486,7 +486,7 @@ class AppCatalogRepository(
             y += stepY
         }
 
-        if (count == 0L) return 0xFF2E7BFFL
+        if (count == 0L) return 0xFF9EA4B0L
         val avgR = (rSum / count).toInt().coerceIn(0, 255)
         val avgG = (gSum / count).toInt().coerceIn(0, 255)
         val avgB = (bSum / count).toInt().coerceIn(0, 255)

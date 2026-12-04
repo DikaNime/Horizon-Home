@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -92,7 +93,6 @@ import com.example.ui.components.rememberIsControllerConnected
 import com.example.ui.overlays.AddManualMenuDialog
 import com.example.ui.overlays.AddToHomeOverlay
 import com.example.ui.overlays.AppOptionsSheet
-import com.example.ui.overlays.ConsoleLaunchOverlay
 import com.example.ui.overlays.ConsoleLibraryOverlay
 import com.example.ui.overlays.ConsoleSettingsOverlay
 import com.example.ui.overlays.ConsoleWelcomeSetupOverlay
@@ -377,7 +377,7 @@ fun HorizonHomeScreen(
         when (val state = uiState) {
             LauncherUiState.Loading -> {
                 ConsoleBackdrop(
-                    backdropStyle = BackdropStyle.HORIZON_BLUE,
+                    backdropStyle = BackdropStyle.PURE_OBSIDIAN,
                     customWallpaperUri = null,
                     focusedAccentArgb = null,
                     dynamicAccentGlow = false
@@ -440,11 +440,24 @@ fun HorizonHomeScreen(
 
                     LaunchedEffect(shouldPlayHomeReveal) {
                         if (shouldPlayHomeReveal) {
-                            launch { homeAlpha.animateTo(1f, tween(300, easing = FastOutSlowInEasing)) }
-                            launch { railSlideX.animateTo(0f, tween(340, easing = FastOutSlowInEasing)) }
-                            launch { heroSlideY.animateTo(0f, tween(340, easing = FastOutSlowInEasing)) }
+                            launch { homeAlpha.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+                            launch { railSlideX.animateTo(0f, tween(460, easing = FastOutSlowInEasing)) }
+                            launch { heroSlideY.animateTo(0f, tween(460, easing = FastOutSlowInEasing)) }
                         }
                     }
+
+                    // Direct zoom-from-layout + fade transition when launching any app (no loading splash)
+                    val isLaunching = launchingApp != null
+                    val launchScale by animateFloatAsState(
+                        targetValue = if (isLaunching) 1.12f else 1.0f,
+                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                        label = "launchLayoutScale"
+                    )
+                    val launchAlpha by animateFloatAsState(
+                        targetValue = if (isLaunching) 0.08f else 1.0f,
+                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                        label = "launchLayoutAlpha"
+                    )
 
                     val shelfListState = rememberLazyListState()
                     val shelfFlingBehavior = rememberSnapFlingBehavior(
@@ -458,7 +471,11 @@ fun HorizonHomeScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = homeAlpha.value }
+                            .graphicsLayer {
+                                alpha = homeAlpha.value * launchAlpha
+                                scaleX = launchScale
+                                scaleY = launchScale
+                            }
                             .scrollable(
                                 state = shelfListState,
                                 orientation = Orientation.Horizontal,
@@ -696,8 +713,8 @@ fun HorizonHomeScreen(
                     // Animated Overlays (AddToMenu, Library + compact search toggle, Settings)
                     AnimatedVisibility(
                         visible = activeOverlay is LauncherOverlay.AddToMenu,
-                        enter = fadeIn() + slideInVertically { it / 12 },
-                        exit = fadeOut() + slideOutVertically { it / 12 }
+                        enter = fadeIn(tween(260)) + slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 12 },
+                        exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 12 }
                     ) {
                         AddToHomeOverlay(
                             activeMenuTitle = state.activeMenu.title,
@@ -711,8 +728,8 @@ fun HorizonHomeScreen(
 
                     AnimatedVisibility(
                         visible = activeOverlay is LauncherOverlay.Library,
-                        enter = fadeIn() + slideInVertically { it / 12 },
-                        exit = fadeOut() + slideOutVertically { it / 12 }
+                        enter = fadeIn(tween(260)) + slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 12 },
+                        exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 12 }
                     ) {
                         ConsoleLibraryOverlay(
                             allApps = state.allApps,
@@ -731,8 +748,8 @@ fun HorizonHomeScreen(
 
                     AnimatedVisibility(
                         visible = activeOverlay is LauncherOverlay.Settings,
-                        enter = fadeIn() + slideInVertically { it / 10 },
-                        exit = fadeOut() + slideOutVertically { it / 10 }
+                        enter = fadeIn(tween(260)) + slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 10 },
+                        exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 10 }
                     ) {
                         ConsoleSettingsOverlay(
                             settings = state.settings,
@@ -771,26 +788,17 @@ fun HorizonHomeScreen(
             }
         }
 
-        // Full-screen PS5-style launch splash transition when opening any app or game
-        var lastLaunchedApp by remember { mutableStateOf(launchingApp) }
-        LaunchedEffect(launchingApp) {
-            if (launchingApp != null) {
-                lastLaunchedApp = launchingApp
-            }
-        }
+        // Subtle obsidian fade veil during layout zoom-out launch (replaces loading splash)
         AnimatedVisibility(
             visible = launchingApp != null,
-            enter = fadeIn(animationSpec = tween(durationMillis = 90)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 160))
+            enter = fadeIn(animationSpec = tween(durationMillis = 150)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 180))
         ) {
-            val displayApp = launchingApp ?: lastLaunchedApp
-            if (displayApp != null) {
-                ConsoleLaunchOverlay(
-                    app = displayApp,
-                    getCachedIcon = viewModel::getCachedIcon,
-                    loadIcon = viewModel::loadIcon
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ConsoleObsidian.copy(alpha = 0.72f))
+            )
         }
     }
 }

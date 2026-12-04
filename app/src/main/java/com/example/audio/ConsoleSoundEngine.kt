@@ -2,6 +2,7 @@ package com.example.audio
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.SoundPool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +19,7 @@ import kotlin.math.sin
 
 /**
  * Silky 48 kHz synthesized PS5-style console UI sound effects powered by SoundPool.
- * Uses smooth Hann-windowed attacks and warm harmonic overtones with adjustable volume.
+ * Routed to Android's Media stream so volume naturally follows system Media volume.
  */
 class ConsoleSoundEngine(context: Context) {
 
@@ -29,8 +30,9 @@ class ConsoleSoundEngine(context: Context) {
         .setMaxStreams(5)
         .setAudioAttributes(
             AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .setLegacyStreamType(AudioManager.STREAM_MUSIC)
                 .build()
         )
         .build()
@@ -39,7 +41,7 @@ class ConsoleSoundEngine(context: Context) {
     var enabled: Boolean = true
 
     @Volatile
-    var volume: Float = 0.72f
+    var volume: Float = 1.0f
 
     @Volatile
     private var navTickId: Int = 0

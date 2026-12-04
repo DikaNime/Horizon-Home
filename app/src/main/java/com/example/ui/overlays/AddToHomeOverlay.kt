@@ -90,7 +90,7 @@ fun AddToHomeOverlay(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ConsoleObsidian.copy(alpha = 0.95f))
+            .background(Color(0xE2050507))
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -207,16 +207,15 @@ fun AddToHomeOverlay(
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 when {
-                                    isFocused -> ConsoleElectricBlue.copy(alpha = 0.36f)
-                                    app.isInActiveMenu -> ConsoleElectricBlue.copy(alpha = 0.26f)
-                                    else -> ConsoleSurfaceElevated.copy(alpha = 0.78f)
+                                    isFocused -> Color.White.copy(alpha = 0.22f)
+                                    app.isInActiveMenu -> Color.White.copy(alpha = 0.14f)
+                                    else -> Color(0x9E0D0E12)
                                 }
                             )
                             .border(
                                 width = if (isFocused) 2.dp else 1.dp,
                                 color = when {
-                                    isFocused -> Color.White
-                                    app.isInActiveMenu -> ConsoleIceCyan
+                                    isFocused || app.isInActiveMenu -> Color.White
                                     else -> Color.White.copy(alpha = 0.12f)
                                 },
                                 shape = RoundedCornerShape(14.dp)

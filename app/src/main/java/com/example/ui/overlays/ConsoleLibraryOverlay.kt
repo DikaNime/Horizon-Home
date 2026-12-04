@@ -150,8 +150,8 @@ fun ConsoleLibraryOverlay(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        ConsoleDeepNavy.copy(alpha = 0.96f),
-                        ConsoleObsidian.copy(alpha = 0.98f)
+                        Color(0xD80A0B0E),
+                        Color(0xEB050507)
                     )
                 )
             )
@@ -182,15 +182,8 @@ fun ConsoleLibraryOverlay(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        ConsoleElectricBlue.copy(alpha = 0.45f),
-                                        ConsoleSurfaceElevated
-                                    )
-                                )
-                            )
-                            .border(1.dp, ConsoleIceCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -245,12 +238,12 @@ fun ConsoleLibraryOverlay(
                             .size(40.dp)
                             .clip(CircleShape)
                             .background(
-                                if (searchExpanded) ConsoleElectricBlue.copy(alpha = 0.85f)
+                                if (searchExpanded) Color.White.copy(alpha = 0.24f)
                                 else Color.White.copy(alpha = 0.10f)
                             )
                             .border(
                                 width = 1.dp,
-                                color = if (searchExpanded) ConsoleIceCyan else Color.White.copy(alpha = 0.18f),
+                                color = if (searchExpanded) Color.White else Color.White.copy(alpha = 0.18f),
                                 shape = CircleShape
                             )
                             .testTag("library_search_toggle")
@@ -509,7 +502,6 @@ private fun LibraryAppGridItem(
     modifier: Modifier = Modifier
 ) {
     val (focusSource, isFocused) = rememberConsoleFocusInteraction()
-    val accentColor = remember(app.accentColorArgb) { Color(app.accentColorArgb.toInt()) }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -520,20 +512,20 @@ private fun LibraryAppGridItem(
                 Brush.verticalGradient(
                     colors = if (isFocused) {
                         listOf(
-                            accentColor.copy(alpha = 0.42f),
-                            ConsoleElectricBlue.copy(alpha = 0.34f)
+                            Color.White.copy(alpha = 0.22f),
+                            Color(0xBD121317)
                         )
                     } else {
                         listOf(
-                            accentColor.copy(alpha = 0.18f),
-                            ConsoleSurfaceElevated.copy(alpha = 0.86f)
+                            Color.White.copy(alpha = 0.08f),
+                            Color(0x9E0B0C0F)
                         )
                     }
                 )
             )
             .border(
                 width = if (isFocused) 2.dp else 1.dp,
-                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.13f),
+                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(20.dp)
             )
             .combinedClickable(
@@ -549,7 +541,7 @@ private fun LibraryAppGridItem(
             modifier = Modifier
                 .size(58.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color.White.copy(alpha = if (isFocused) 0.14f else 0.07f)),
+                .background(Color.White.copy(alpha = if (isFocused) 0.16f else 0.07f)),
             contentAlignment = Alignment.Center
         ) {
             AppIconImage(
@@ -565,7 +557,7 @@ private fun LibraryAppGridItem(
                         .align(Alignment.BottomEnd)
                         .padding(2.dp)
                         .clip(CircleShape)
-                        .background(ConsoleElectricBlue)
+                        .background(Color.White.copy(alpha = 0.26f))
                         .padding(3.dp)
                 ) {
                     Icon(
@@ -581,7 +573,7 @@ private fun LibraryAppGridItem(
                         .align(Alignment.TopEnd)
                         .padding(2.dp)
                         .clip(CircleShape)
-                        .background(ConsoleElectricBlue.copy(alpha = 0.90f))
+                        .background(Color.White.copy(alpha = 0.24f))
                         .padding(3.dp)
                 ) {
                     Icon(

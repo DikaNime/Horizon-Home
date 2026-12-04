@@ -3,6 +3,11 @@ package com.example.ui.components
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,6 +20,8 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -22,11 +29,9 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.model.BackdropStyle
-import com.example.ui.theme.ConsoleElectricBlue
-import com.example.ui.theme.ConsoleIceCyan
+import com.example.ui.theme.ConsoleDeepNavy
 import com.example.ui.theme.ConsoleMidnight
 import com.example.ui.theme.ConsoleObsidian
-import com.example.ui.theme.ConsoleVioletGlow
 
 @Composable
 fun ConsoleBackdrop(
@@ -37,17 +42,34 @@ fun ConsoleBackdrop(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+
+    val monochromeFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
+
     val targetGlow = remember(focusedAccentArgb, dynamicAccentGlow) {
         if (dynamicAccentGlow && focusedAccentArgb != null) {
             Color(focusedAccentArgb.toInt())
         } else {
-            ConsoleElectricBlue
+            Color.White
         }
     }
     val animatedGlow by animateColorAsState(
         targetValue = targetGlow,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = 360),
         label = "backdropGlow"
+    )
+
+    // Subtle PS5 idle ambient light drift across the backdrop (zero radial bokeh circles)
+    val idleTransition = rememberInfiniteTransition(label = "backdropIdleLight")
+    val lightDrift by idleTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "backdropLightDrift"
     )
 
     Box(modifier = modifier.fillMaxSize().background(ConsoleObsidian)) {
@@ -63,7 +85,7 @@ fun ConsoleBackdrop(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(ConsoleMidnight, ConsoleObsidian)
+                            colors = listOf(ConsoleDeepNavy, ConsoleMidnight, ConsoleObsidian)
                         )
                     )
             )
@@ -87,26 +109,27 @@ fun ConsoleBackdrop(
                 model = request,
                 contentDescription = stringResource(R.string.cd_backdrop),
                 contentScale = ContentScale.Crop,
-                alpha = if (effectiveStyle == BackdropStyle.CUSTOM_PHOTO) 0.78f else 0.72f,
+                colorFilter = if (effectiveStyle != BackdropStyle.CUSTOM_PHOTO) monochromeFilter else null,
+                alpha = if (effectiveStyle == BackdropStyle.CUSTOM_PHOTO) 0.78f else 0.56f,
                 modifier = Modifier.fillMaxSize()
             )
         }
 
-        val secondaryTint = when (effectiveStyle) {
-            BackdropStyle.MEDIA_AURORA -> ConsoleVioletGlow
-            BackdropStyle.PURE_OBSIDIAN -> ConsoleElectricBlue
-            else -> ConsoleIceCyan
-        }
-
-        // Smooth linear atmospheric wash & vignette (zero radial circles/bokeh)
+        // Translucent monochrome glass wash, slow PS5 diagonal idle shimmer & protective vignette
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithCache {
+                    val washColor = if (dynamicAccentGlow) animatedGlow else Color.White
+                    val washAlpha = when {
+                        effectiveStyle == BackdropStyle.CUSTOM_PHOTO -> 0.08f
+                        dynamicAccentGlow -> 0.14f
+                        else -> 0.09f
+                    }
                     val accentWash = Brush.linearGradient(
                         colors = listOf(
-                            animatedGlow.copy(alpha = if (effectiveStyle == BackdropStyle.CUSTOM_PHOTO) 0.14f else 0.24f),
-                            secondaryTint.copy(alpha = 0.06f),
+                            washColor.copy(alpha = washAlpha),
+                            Color.White.copy(alpha = 0.03f),
                             Color.Transparent
                         ),
                         start = Offset.Zero,
@@ -114,14 +137,25 @@ fun ConsoleBackdrop(
                     )
                     val vignetteBrush = Brush.verticalGradient(
                         colors = listOf(
-                            ConsoleObsidian.copy(alpha = 0.44f),
-                            ConsoleObsidian.copy(alpha = 0.10f),
-                            ConsoleObsidian.copy(alpha = 0.52f),
+                            ConsoleObsidian.copy(alpha = 0.42f),
+                            ConsoleObsidian.copy(alpha = 0.14f),
+                            ConsoleObsidian.copy(alpha = 0.54f),
                             ConsoleObsidian.copy(alpha = 0.88f)
                         )
                     )
                     onDrawBehind {
                         drawRect(brush = accentWash)
+                        val beamStartX = size.width * (-0.35f + lightDrift * 1.15f)
+                        val idleBeam = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.045f + lightDrift * 0.025f),
+                                Color.Transparent
+                            ),
+                            start = Offset(beamStartX, 0f),
+                            end = Offset(beamStartX + size.width * 0.55f, size.height)
+                        )
+                        drawRect(brush = idleBeam)
                         drawRect(brush = vignetteBrush)
                     }
                 }
